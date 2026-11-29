@@ -1,0 +1,52 @@
+:root{--bg:#0d0d12;--panel:#15151c;--line:#26262f;--ink:#f2f2f6;--mute:#8b8b99;--acc:#7c5cff;--acc2:#ff0079}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:14px}
+button,input,select{font:inherit;color:inherit}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line)}
+.brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
+.btn{background:var(--acc);border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hero{max-width:640px;margin:9vh auto 0;padding:0 20px;text-align:left}
+.hero h1{font-size:44px;line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}
+.hero p{color:var(--mute);margin:0 0 26px;line-height:1.5}
+.drop{border:1.5px dashed #3a3a48;border-radius:16px;padding:44px 20px;text-align:center;background:var(--panel);cursor:pointer}
+.drop:hover,.drop.on{border-color:var(--acc)}
+.row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.sel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.app{display:grid;grid-template-columns:minmax(260px,340px) minmax(300px,1fr) minmax(240px,300px);height:calc(100vh - 57px)}
+.col{overflow:auto;padding:16px;border-right:1px solid var(--line)}
+.col:last-child{border:0}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tab{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;color:var(--mute)}
+.tab.on{background:var(--ink);color:#000;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sty{height:84px;border-radius:12px;background:#1e1e27;border:1.5px solid transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:6px;text-align:center;line-height:1.1}
+.sty.on{border-color:var(--acc)}
+.capin{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.capin.live{border-color:var(--acc)}
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#08080b}
+.vw{position:relative;max-height:calc(100vh - 150px);display:inline-block}
+.vw video{display:block;max-height:calc(100vh - 150px);max-width:100%;border-radius:10px}
+.cap{position:absolute;transform:translate(-50%,-50%);text-align:center;width:88%;line-height:1.15;pointer-events:none}
+.lbl{color:var(--mute);margin:14px 0 6px;font-size:12px}
+.f{display:flex;gap:8px;align-items:center}
+.f input[type=number],.f select{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
+.f input[type=color]{width:44px;height:34px;border:0;background:none;padding:0}
+.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .2s}
+.msg{color:var(--mute);margin-top:10px}
+@media(max-width:900px){.app{grid-template-columns:1fr;height:auto}.col{border:0}}
+.cap{pointer-events:auto;cursor:move;touch-action:none;user-select:none}
+.cap:hover,.cap.drag{outline:1.5px dashed rgba(255,255,255,.7);outline-offset:6px}
+.hdl{position:absolute;right:-14px;bottom:-14px;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--acc);cursor:nwse-resize;display:none}
+.cap:hover .hdl,.cap.drag .hdl{display:block}
+.in{display:inline-block}
+.l-slide{animation:slide .18s ease-out}.l-fade{animation:fade .22s ease-out}
+.a-pop{display:inline-block;animation:pop .22s ease-out}
+@keyframes slide{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.65)}50%{transform:scale(1.18)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.l-slide,.l-fade,.a-pop{animation:none}}
+.note{color:#ffb84d;margin-top:8px;font-size:12px}
