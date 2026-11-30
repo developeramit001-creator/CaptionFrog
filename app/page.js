@@ -1,975 +1,420 @@
 'use client';
-
 import { useEffect, useMemo, useRef, useState } from 'react';
-
-import { STYLES, FONTS } from '../lib/styles';
-
-import {
-  buildCaptions,
-  capText,
-  decodeAudio,
-  encodeWav,
-  retext,
-  toSRT,
-} from '../lib/captions';
-
-import { buildASS, exportVideo } from '../lib/export';
+import { STYLES, FONTS, ANIMS, FRAMES, FITS } from '../lib/styles';
+import { buildCaptions, capText, decodeAudio, encodeWav, toSRT } from '../lib/captions';
+import { buildASS, ensureFonts, exportVideo, makeMeasure, outSize } from '../lib/export';
+import { addAfter, fmt, mergeNext, moveCap, removeCap, setText, setTimes, splitCap } from '../lib/editing';
+import { consumeHashKey, getKey } from '../lib/keystore';
+import Timeline from '../components/Timeline';
+import KeyDialog from '../components/KeyDialog';
+import { DonateCard, DonateModal } from '../components/Donate';
 
 const DEBUG = process.env.NODE_ENV !== 'production';
-
-const LANGS = [
-  ['hinglish', 'Hinglish (Roman)'],
-  ['hi', 'हिंदी (Devanagari)'],
-  ['en', 'English'],
-];
-
+const LANGS = [['hinglish', 'Hinglish (Roman)'], ['hi', 'हिंदी (Devanagari)'], ['en', 'English']];
 const save = (blob, name) => {
-  const a = document.createElement('a');
-  const url = URL.createObjectURL(blob);
-
-  a.href = url;
-  a.download = name;
-  a.click();
-
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const a = document.createElement('a'); const u = URL.createObjectURL(blob);
+  a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
 };
+const norm = (s) => s.split(/\s+/).filter(Boolean).join(' ');
 
-const fam = (f) => ({
-  fontFamily: `'${f}', 'Hind', sans-serif`,
-});
+// One editable caption row. Keeps its own text while typing, so spaces and punctuation are never swallowed.
+function CapRow({ cap, i, active, onSelect, onText, onTime, onSplit, onMerge, onDel, onAdd, isLast }) {
+  const ext = capText(cap);
+  const [txt, setTxt] = useState(ext);
+  useEffect(() => { if (norm(txt) !== ext) setTxt(ext); }, [ext]); // eslint-disable-line react-hooks/exhaustive-deps
+  const timeIn = (val, which) => (
+    <input type="number" step="0.05" min="0" className="tin" key={which + val.toFixed(2)} defaultValue={val.toFixed(2)} aria-label={which}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      onBlur={(e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n)) onTime(i, which === 'start' ? n : cap.start, which === 'end' ? n : cap.end); }} />
+  );
+  return (
+    <div className={'crow' + (active ? ' live' : '')}>
+      <div className="crow-top">
+        <span className="cn">{i + 1}</span>{timeIn(cap.start, 'start')}<span className="mute">→</span>{timeIn(cap.end, 'end')}
+        <span className="grow" />
+        <button className="ib" onClick={() => onSelect(i)} aria-label="Play from here">▶</button>
+      </div>
+      <textarea className="capin" rows={2} value={txt} onFocus={() => onSelect(i)}
+        onChange={(e) => { setTxt(e.target.value); onText(i, e.target.value); }} />
+      <div className="crow-act">
+        <button className="ib" onClick={() => onSplit(i)} disabled={cap.words.length < 2}>Split</button>
+        <button className="ib" onClick={() => onMerge(i)} disabled={isLast}>Merge ↓</button>
+        <button className="ib" onClick={() => onAdd(i)}>+ Add</button>
+        <button className="ib danger" onClick={() => onDel(i)}>Delete</button>
+      </div>
+    </div>
+  );
+}
 
 export default function Page() {
   const [file, setFile] = useState(null);
   const [url, setUrl] = useState('');
-
   const [lang, setLang] = useState('hinglish');
-
-  const [caps, setCaps] = useState([]);
   const [captionLang, setCaptionLang] = useState('hinglish');
+
+  // caption history (undo / redo)
+  const [hist, setHist] = useState({ past: [], cur: [], future: [] });
+  const caps = hist.cur;
+  const capsRef = useRef(caps); capsRef.current = caps;
+  const last = useRef({ g: '', t: 0 });
+  const commit = (next, g = '') => {
+    const now = Date.now(); const merge = g && last.current.g === g && now - last.current.t < 1500;
+    last.current = { g, t: now };
+    setHist((h) => ({ past: merge ? h.past : [...h.past.slice(-49), h.cur], cur: next, future: [] }));
+  };
+  const resetCaps = (c) => { last.current = { g: '', t: 0 }; setHist({ past: [], cur: c, future: [] }); };
+  const undo = () => setHist((h) => (h.past.length ? { past: h.past.slice(0, -1), cur: h.past[h.past.length - 1], future: [h.cur, ...h.future] } : h));
+  const redo = () => setHist((h) => (h.future.length ? { past: [...h.past, h.cur], cur: h.future[0], future: h.future.slice(1) } : h));
 
   const [st, setSt] = useState(STYLES[0]);
   const [pos, setPos] = useState({ x: 50, y: 72 });
   const [scale, setScale] = useState(100);
+  const [frameId, setFrameId] = useState('orig');
+  const [fit, setFit] = useState('blur');
+  const [quality, setQuality] = useState(1080);
 
   const [busy, setBusy] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [prog, setProg] = useState(0);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
-
   const [t, setT] = useState(0);
   const [vh, setVh] = useState(400);
-  const [tab, setTab] = useState('style');
+  const [dur, setDur] = useState(0);
+  const [dims, setDims] = useState({ w: 9, h: 16 });
+  const [playing, setPlaying] = useState(false);
+  const [panel, setPanel] = useState('gen');
   const [drag, setDrag] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [hasKey, setHasKey] = useState(false);
+  const [donate, setDonate] = useState(false);
 
-  const vref = useRef(null);
-  const box = useRef(null);
+  const vref = useRef(null), bgRef = useRef(null), box = useRef(null);
+  const frame = FRAMES.find((f) => f.id === frameId);
+  const framed = !!frame.w;
+  const ratio = framed ? frame.w / frame.h : dims.w / dims.h;
+
+  useEffect(() => { consumeHashKey(); setHasKey(!!getKey()); }, []);
   useEffect(() => {
     let id;
-
     const loop = () => {
       const v = vref.current;
-
       if (v) {
         setT(v.currentTime);
-        setVh(v.clientHeight || 400);
+        if (box.current) setVh(box.current.clientHeight || 400);
+        const b = bgRef.current;
+        if (b) { // keep the blurred background copy in sync
+          if (Math.abs(b.currentTime - v.currentTime) > 0.2) b.currentTime = v.currentTime;
+          if (!v.paused && b.paused) b.play().catch(() => { });
+          if (v.paused && !b.paused) b.pause();
+        }
       }
-
       id = requestAnimationFrame(loop);
     };
-
     id = requestAnimationFrame(loop);
-
     return () => cancelAnimationFrame(id);
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [url]);
-
-  // ==========================================
-  // VIDEO UPLOAD
-  // ==========================================
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   const pick = (f) => {
     if (!f || busy) return;
-
-    setFile(f);
-    setUrl(URL.createObjectURL(f));
-    setCaps([]);
-    setErr('');
-    setNote('');
-    setT(0);
-    setProg(0);
+    setFile(f); setUrl(URL.createObjectURL(f)); resetCaps([]); setErr(''); setNote(''); setT(0); setProg(0); setPanel('gen'); setPlaying(false);
   };
+  const seek = (s) => { const v = vref.current; if (v) { v.currentTime = Math.max(0, s); setT(v.currentTime); } };
+  const toggle = () => { const v = vref.current; if (!v) return; if (v.paused) v.play(); else v.pause(); };
 
+  // ---------------- caption generation (Gemini logic unchanged; only the key header is new) ----------------
   async function generate() {
     if (!file || busy) return;
     setErr(''); setNote(''); setProg(0);
     try {
       setBusy('Reading audio…');
       const audio = await decodeAudio(file);
-      const duration = Math.min(audio.length / 16000,
-        Number.isFinite(vref.current?.duration) ? vref.current.duration : Infinity);
-      setBusy('Generating captions with Gemini…');
+      const duration = Math.min(audio.length / 16000, Number.isFinite(vref.current?.duration) ? vref.current.duration : Infinity);
+      setBusy('Generating captions with Gemini… Longer videos may take more time.');
       const fd = new FormData();
       const wav = encodeWav(audio);
       if (DEBUG) console.log('[Gemini audio]', { videoDuration: vref.current?.duration, audioDuration: audio.length / 16000, samples: audio.length, wavBytes: wav.size });
       fd.append('file', wav, 'audio.wav');
       fd.append('mode', lang);
-      const r = await fetch('/api/transcribe', { method: 'POST', body: fd });
+      const key = getKey();
+      const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: key ? { 'x-gemini-key': key } : {} });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Caption generation failed. Please try again.');
-      if (DEBUG) {
-        console.log('[Gemini] Original and converted output', j.debug);
-        console.table(j.words);
+      if (!r.ok) {
+        if (/key is missing/i.test(j.error || '')) setKeyOpen(true);
+        const fallback = r.status === 413 ? 'The upload exceeds the server size limit. Try a smaller video.'
+          : [408, 504].includes(r.status) ? 'Caption generation timed out. Please retry.'
+            : r.status === 429 ? 'API limit reached. Please wait and retry.' : 'Caption generation failed. Please try again.';
+        throw new Error(typeof j.error === 'string' ? j.error : fallback);
       }
+      if (DEBUG) { console.log('[Gemini] Original and converted output', j.debug); console.table(j.words); }
       const nextCaps = buildCaptions(j.words, lang, duration);
       if (!nextCaps.length) throw new Error('No valid word timestamps returned.');
-      if (DEBUG) {
-        console.log('[Gemini] Final captions', nextCaps);
-        console.log('[Gemini] SRT', toSRT(nextCaps));
-      }
-      setNote(j.warn || '');
-      setCaps(nextCaps); setCaptionLang(lang); setTab('captions'); setProg(1);
-      if (vref.current) vref.current.currentTime = 0;
+      setNote(['Captions generated successfully.', j.warn].filter(Boolean).join(' '));
+      resetCaps(nextCaps); setCaptionLang(lang); setPanel('caps'); setProg(1);
+      seek(0);
     } catch (e) {
       setErr(e.message === 'Failed to fetch' ? 'Network error. Check your internet connection.' : e.message);
     } finally { setBusy(''); }
   }
 
-  // ==========================================
-  // EXPORT VIDEO
-  // ==========================================
-
+  // ---------------- export: the same fonts, size, position and animations as the preview ----------------
   async function exportMp4() {
-    if (!file || !caps.length || busy) {
-      return;
-    }
-
-    setErr('');
-    setProg(0);
-    setBusy('Loading video engine…');
-
+    if (!file || !caps.length || busy) return;
+    setErr(''); setProg(0); setExporting(true); setBusy('Loading video engine…');
     try {
       const v = vref.current;
+      if (!v?.videoWidth) throw new Error('Video is not ready.');
+      const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
       const dev = captionLang === 'hi';
-
-      if (!v?.videoWidth || !v?.videoHeight) {
-        throw new Error('Video is not ready.');
-      }
-
-      const ass = buildASS(
-        caps,
-        st,
-        { ...pos, scale },
-        v.videoWidth,
-        v.videoHeight,
-        dev
-      );
-
-      console.log(
-        '[CaptionForge] Generated ASS:',
-        ass
-      );
-
-      setBusy(
-        'Rendering video… keep this tab open'
-      );
-
-      const blob = await exportVideo({
-        file,
-        ass,
-        fonts: [dev ? 'Hind' : st.font],
-        onProgress: setProg,
-      });
-
-      save(
-        blob,
-        file.name.replace(/\.[^.]+$/, '') +
-        '-captioned.mp4'
-      );
-
-      setProg(1);
+      const fname = dev ? 'Hind' : st.font;
+      await ensureFonts([fname]);
+      const ass = buildASS(caps, st, { ...pos, scale }, W, H, dev, makeMeasure());
+      if (DEBUG) console.log('[CaptionForge] ASS', ass);
+      setBusy('Rendering video… keep this tab open');
+      const blob = await exportVideo({ file, ass, fonts: [fname], frame: { W, H, fit, active: framed }, onProgress: setProg });
+      save(blob, file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}.mp4`);
+      setProg(1); setDonate(true);
     } catch (e) {
-      console.error(
-        '[CaptionForge] Export Error:',
-        e
-      );
-
-      setErr('Export failed: ' + e.message);
-    } finally {
-      setBusy('');
-    }
+      console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + e.message);
+    } finally { setBusy(''); setExporting(false); }
   }
 
-  // ==========================================
-  // DRAG CAPTIONS
-  // ==========================================
+  // ---------------- caption editing ----------------
+  const ci = useMemo(() => caps.findIndex((c) => t >= c.start && t < c.end), [caps, t]);
+  const [sel, setSel] = useState(-1);
+  const selectCap = (i) => { setSel(i); if (capsRef.current[i]) seek(capsRef.current[i].start + 0.01); };
+  const onText = (i, v) => commit(capsRef.current.map((c, j) => (j === i ? setText(c, v) : c)), 't' + i);
+  const onTime = (i, s, e) => commit(setTimes(capsRef.current, i, s, e, dur || Infinity), 'time' + i);
+  const onSplit = (i) => commit(splitCap(capsRef.current, i));
+  const onMerge = (i) => commit(mergeNext(capsRef.current, i));
+  const onDel = (i) => { commit(removeCap(capsRef.current, i)); setSel(-1); };
+  const onAdd = (i) => {
+    const next = addAfter(capsRef.current, i, dur || Infinity);
+    if (next === capsRef.current) setNote('No free gap here. Shorten a neighbouring caption first.'); else { commit(next); setSel(i + 1); }
+  };
+  const tlBase = useRef({ g: '', s: 0, e: 0 });
+  const onTl = (i, mode, d, g) => {
+    const c = capsRef.current[i]; if (!c) return;
+    const D = dur || Infinity;
+    if (tlBase.current.g !== g) tlBase.current = { g, s: c.start, e: c.end }; // values at the start of this drag
+    const b = tlBase.current;
+    const next = mode === 'm' ? moveCap(capsRef.current, i, b.s + d, D) : mode === 'l' ? setTimes(capsRef.current, i, b.s + d, b.e, D) : setTimes(capsRef.current, i, b.s, b.e + d, D);
+    commit(next, g);
+  };
 
+  // ---------------- drag / resize the caption on the video ----------------
+  const trackDrag = (e, onMove) => {
+    e.preventDefault(); e.stopPropagation(); setDrag(true);
+    const up = () => { setDrag(false); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  };
   const startMove = (e) => {
-    e.preventDefault();
-
     if (!box.current) return;
-
-    setDrag(true);
-
-    const r =
-      box.current.getBoundingClientRect();
-
-    const s = {
-      px: e.clientX,
-      py: e.clientY,
-      ...pos,
-    };
-
-    const mv = (m) =>
-      setPos({
-        x: Math.min(
-          100,
-          Math.max(
-            0,
-            s.x +
-            ((m.clientX - s.px) /
-              r.width) *
-            100
-          )
-        ),
-
-        y: Math.min(
-          100,
-          Math.max(
-            0,
-            s.y +
-            ((m.clientY - s.py) /
-              r.height) *
-            100
-          )
-        ),
-      });
-
-    const up = () => {
-      setDrag(false);
-
-      window.removeEventListener(
-        'pointermove',
-        mv
-      );
-
-      window.removeEventListener(
-        'pointerup',
-        up
-      );
-
-      window.removeEventListener(
-        'pointercancel',
-        up
-      );
-    };
-
-    window.addEventListener(
-      'pointermove',
-      mv
-    );
-
-    window.addEventListener(
-      'pointerup',
-      up
-    );
-
-    window.addEventListener(
-      'pointercancel',
-      up
-    );
+    const r = box.current.getBoundingClientRect(), s = { px: e.clientX, py: e.clientY, ...pos };
+    trackDrag(e, (m) => setPos({ x: Math.min(100, Math.max(0, s.x + ((m.clientX - s.px) / r.width) * 100)), y: Math.min(100, Math.max(0, s.y + ((m.clientY - s.py) / r.height) * 100)) }));
   };
-
-  // ==========================================
-  // RESIZE CAPTIONS
-  // ==========================================
-
   const startResize = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    setDrag(true);
-
-    const s = {
-      px: e.clientX,
-      sc: scale,
-    };
-
-    const mv = (m) =>
-      setScale(
-        Math.round(
-          Math.min(
-            250,
-            Math.max(
-              30,
-              s.sc +
-              (m.clientX - s.px) * 0.6
-            )
-          )
-        )
-      );
-
-    const up = () => {
-      setDrag(false);
-
-      window.removeEventListener(
-        'pointermove',
-        mv
-      );
-
-      window.removeEventListener(
-        'pointerup',
-        up
-      );
-
-      window.removeEventListener(
-        'pointercancel',
-        up
-      );
-    };
-
-    window.addEventListener(
-      'pointermove',
-      mv
-    );
-
-    window.addEventListener(
-      'pointerup',
-      up
-    );
-
-    window.addEventListener(
-      'pointercancel',
-      up
-    );
+    const s = { px: e.clientX, sc: scale };
+    trackDrag(e, (m) => setScale(Math.round(Math.min(250, Math.max(30, s.sc + (m.clientX - s.px) * 0.6)))));
   };
-
-  // ==========================================
-  // ACTIVE CAPTION
-  // ==========================================
-
-  const ci = useMemo(
-    () =>
-      caps.findIndex(
-        (c) =>
-          t >= c.start &&
-          t < c.end
-      ),
-    [caps, t]
-  );
 
   const cur = caps[ci];
-
+  const dev = captionLang === 'hi';
+  const fname = dev ? 'Hind' : st.font;
+  const F = FONTS[fname];
   const fs = vh * 0.06 * (scale / 100);
+  const hl = st.c2.toLowerCase() !== st.c1.toLowerCase();
+  const ai = cur ? cur.words.reduce((a, w, i) => (t >= w.s ? i : a), 0) : 0;
+  const shown = cur ? (st.anim === 'reveal' ? cur.words.slice(0, ai + 1) : cur.words) : [];
+  const upd = (k, v) => setSt((s) => ({ ...s, [k]: v }));
+  const out = outSize(frame, quality, dims.w, dims.h);
 
-  const upd = (k, v) =>
-    setSt((s) => ({
-      ...s,
-      [k]: v,
-    }));
+  const header = (
+    <header className="top">
+      <span className="brand"><i className="logo" />CaptionForge</span>
+      <div className="row tight">
+        <button className="btn ghost sm" onClick={() => setKeyOpen(true)}>{hasKey ? '🔑 API key' : '🔑 Add API key'}</button>
+        {file && <>
+          <button className="btn ghost sm" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
+          <button className="btn ghost sm" onClick={redo} disabled={!hist.future.length} aria-label="Redo">↷</button>
+          <button className="btn ghost sm hide-s" disabled={!!busy} onClick={() => { setFile(null); setUrl(''); resetCaps([]); setErr(''); setNote(''); setT(0); setProg(0); }}>New video</button>
+          <button className="btn ghost sm hide-s" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
+          <button className="btn sm" disabled={!caps.length || !!busy} onClick={exportMp4}>Export</button>
+        </>}
+      </div>
+    </header>
+  );
+  const dialogs = (
+    <>
+      <KeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} onChange={setHasKey} />
+      <DonateModal open={donate} onClose={() => setDonate(false)} />
+    </>
+  );
 
-  const ai = cur
-    ? cur.words.reduce(
-      (a, w, i) =>
-        t >= w.s ? i : a,
-      0
-    )
-    : 0;
+  // ---------------- landing ----------------
+  if (!file) return (
+    <>
+      {header}
+      <main className="hero">
+        <span className="pill">Free · Hindi · English · Hinglish</span>
+        <h1>Captions that <em>stop the scroll</em>.</h1>
+        <p>Upload a video, get word-by-word animated subtitles, pick Shorts, Reels or YouTube frame, then export in full quality.</p>
+        <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
+          <input type="file" accept="video/*" hidden onChange={(e) => pick(e.target.files[0])} />
+          <b>Drop a video here</b><div className="mute">or tap to choose a file</div>
+        </label>
+        {!hasKey && <button className="link" onClick={() => setKeyOpen(true)}>Add your free Gemini API key to start →</button>}
+        <ul className="feats"><li>20+ premium styles</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
+        <DonateCard />
+      </main>
+      {dialogs}
+    </>
+  );
 
-  // ==========================================
-  // UPLOAD SCREEN
-  // ==========================================
-
-  if (!file) {
-    return (
-      <>
-        <header className="top">
-          <span className="brand">
-            CaptionForge
-          </span>
-        </header>
-
-        <main className="hero">
-          <h1>
-            Captions that stop the scroll.
-          </h1>
-
-          <p>
-            Upload a video. Get animated,
-            word-by-word subtitles in Hindi,
-            English or Hinglish.
-          </p>
-
-          <label
-            className="drop"
-            onDragOver={(e) =>
-              e.preventDefault()
-            }
-            onDrop={(e) => {
-              e.preventDefault();
-
-              pick(
-                e.dataTransfer.files[0]
-              );
-            }}
-          >
-            <input
-              type="file"
-              accept="video/*"
-              hidden
-              onChange={(e) =>
-                pick(e.target.files[0])
-              }
-            />
-
-            <b>Drop a video here</b>
-
-            <div className="msg">
-              or click to choose a file
-            </div>
-          </label>
-        </main>
-      </>
-    );
-  }
-
-  const shown = cur
-    ? st.anim === 'reveal'
-      ? cur.words.slice(0, ai + 1)
-      : cur.words
-    : [];
-
-  // ==========================================
-  // MAIN EDITOR
-  // ==========================================
-
+  // ---------------- editor ----------------
   return (
     <>
-      <header className="top">
-        <span className="brand">
-          CaptionForge
-        </span>
-
-        <div
-          className="row"
-          style={{ margin: 0 }}
-        >
-          <button
-            className="btn ghost"
-            disabled={!!busy}
-            onClick={() => {
-              setFile(null);
-              setUrl('');
-              setCaps([]);
-              setErr('');
-              setNote('');
-              setProg(0);
-              setT(0);
-            }}
-          >
-            New video
-          </button>
-
-          <button
-            className="btn ghost"
-            disabled={
-              !caps.length || !!busy
-            }
-            onClick={() =>
-              save(
-                new Blob(
-                  [toSRT(caps)],
-                  {
-                    type: 'text/plain;charset=utf-8',
-                  }
-                ),
-                'captions.srt'
-              )
-            }
-          >
-            Download SRT
-          </button>
-
-          <button
-            className="btn"
-            disabled={
-              !caps.length || !!busy
-            }
-            onClick={exportMp4}
-          >
-            Export video
-          </button>
-        </div>
-      </header>
-
+      {header}
       <div className="app">
+        <section className="stagecol">
+          <div className="vw" ref={box} style={{ '--ratio': ratio, aspectRatio: ratio }}>
+            {framed && fit === 'blur' && <video ref={bgRef} className="vfill blur" src={url} muted playsInline aria-hidden="true" />}
+            <video ref={vref} className={'vfill ' + (framed && fit === 'fill' ? 'cover' : 'contain')} src={url} playsInline preload="metadata" onClick={toggle}
+              onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); setDims({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight }); }}
+              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+            {cur && (
+              <div className={'cap' + (drag ? ' drag' : '')} onPointerDown={(e) => { e.preventDefault(); startMove(e); }}
+                style={{
+                  left: `${pos.x}%`, top: `${pos.y}%`, maxWidth: '88%', fontFamily: `'${fname}', 'Hind', sans-serif`, fontSize: fs, fontWeight: F.w, lineHeight: 1.15,
+                  textTransform: st.upper ? 'uppercase' : 'none', color: st.c1, WebkitTextStroke: st.sw ? `${fs * st.sw}px ${st.stroke}` : 0, paintOrder: 'stroke fill',
+                  textShadow: st.glow ? `0 0 ${fs * 0.25}px ${st.c2}, 0 0 ${fs * 0.5}px ${st.c2}` : 'none',
+                  background: st.box || 'transparent', padding: st.box ? `${fs * 0.12}px ${fs * 0.3}px` : 0, borderRadius: st.box ? fs * 0.3 : 0
+                }}>
+                <span key={ci} className={'in ' + (st.anim === 'slide' ? 'l-slide' : st.anim === 'fade' ? 'l-fade' : st.anim === 'zoom' ? 'l-zoom' : '')}>
+                  {shown.map((w, i) => {
+                    const on = i === ai;
+                    return <span key={i} className={on && (st.anim === 'pop' || st.anim === 'reveal') ? 'a-pop' : ''}
+                      style={{ color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? 0.6 : 1 }}>{w.t}{i < shown.length - 1 ? ' ' : ''}</span>;
+                  })}
+                </span>
+                <span className="hdl" onPointerDown={startResize} />
+              </div>
+            )}
+          </div>
 
-        {/* LEFT PANEL */}
+          <div className="ctl">
+            <button className="ib round" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+            <input type="range" min="0" max={dur || 0} step="0.01" value={Math.min(t, dur || 0)} onChange={(e) => seek(+e.target.value)} aria-label="Seek" />
+            <span className="mute tnum">{fmt(t)} / {fmt(dur || 0)}</span>
+          </div>
+          {caps.length > 0 && <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}
 
-        <section className="col">
-          <div className="tabs">
-            {[
-              ['style', 'Styles'],
-              ['captions', 'Captions'],
-            ].map(([k, n]) => (
-              <button
-                key={k}
-                className={
-                  'tab' +
-                  (tab === k ? ' on' : '')
-                }
-                onClick={() => setTab(k)}
-              >
-                {n}
-              </button>
+          {busy && (
+            <div className="busy"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <DonateCard title="Rendering… support while you wait ☕" />}</div>
+          )}
+          {note && <div className="note" role="status" aria-live="polite">{note}</div>}
+          {err && <div className="errmsg" role="alert">{err}</div>}
+        </section>
+
+        <section className="panel">
+          <div className="tabs" role="tablist">
+            {[['gen', 'Generate'], ['caps', 'Captions'], ['style', 'Style'], ['frame', 'Frame']].map(([k, n]) => (
+              <button key={k} role="tab" aria-selected={panel === k} className={'tab' + (panel === k ? ' on' : '')} onClick={() => setPanel(k)}>{n}</button>
             ))}
           </div>
 
-          {tab === 'style' ? (
-            <div className="grid">
-              {STYLES.map((s) => (
-                <div
-                  key={s.id}
-                  className={
-                    'sty' +
-                    (
-                      st.id === s.id
-                        ? ' on'
-                        : ''
-                    )
-                  }
-                  onClick={() => setSt(s)}
-                  tabIndex={0}
-                  style={{
-                    ...fam(s.font),
+          {panel === 'gen' && (
+            <div className="pbody">
+              <div className="lbl">Caption language</div>
+              <select value={lang} disabled={!!busy} onChange={(e) => setLang(e.target.value)}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+              <div className="lbl">Engine</div>
+              <div className="chip">Gemini 3.5 Transcribe</div>
+              <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Regenerate captions' : 'Generate captions'}</button>
+              {caps.length > 0 && <p className="mute">Regenerating replaces your edits.</p>}
+              {!hasKey && <p className="mute">No API key saved on this device. <button className="link" onClick={() => setKeyOpen(true)}>Add key</button></p>}
+            </div>
+          )}
 
-                    fontWeight:
-                      s.bold ? 800 : 400,
+          {panel === 'caps' && (
+            <div className="pbody">
+              {caps.length ? (
+                <>
+                  <div className="row tight"><button className="btn ghost sm" onClick={() => onAdd(-1)}>+ Add at start</button><span className="mute">{caps.length} captions · edit text, times, split or merge</span></div>
+                  {caps.map((c, i) => (
+                    <CapRow key={i} cap={c} i={i} active={i === ci || i === sel} isLast={i === caps.length - 1}
+                      onSelect={selectCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} />
+                  ))}
+                </>
+              ) : <p className="mute">Generate captions first, then edit them here.</p>}
+            </div>
+          )}
 
-                    textTransform:
-                      s.upper
-                        ? 'uppercase'
-                        : 'none',
-
-                    fontSize: 19,
-
-                    color: s.c1,
-
-                    background:
-                      s.box || '#1e1e27',
-
-                    WebkitTextStroke:
-                      s.sw
-                        ? `${s.sw * 14
-                        }px ${s.stroke}`
-                        : 0,
-
-                    paintOrder: 'stroke fill',
-                  }}
-                >
-                  The{' '}
-
-                  <span
+          {panel === 'style' && (
+            <div className="pbody">
+              <div className="grid">
+                {STYLES.map((s) => (
+                  <button key={s.id} className={'sty' + (st.id === s.id ? ' on' : '')} onClick={() => setSt(s)} aria-label={s.name}
                     style={{
-                      color: s.c2,
-                      margin: '0 .25em',
-                    }}
-                  >
-                    quick
-                  </span>
-
-                  {' '}fox
-                </div>
-              ))}
-            </div>
-          ) : caps.length ? (
-            caps.map((c, i) => (
-              <input
-                key={i}
-                className={
-                  'capin' +
-                  (i === ci ? ' live' : '')
-                }
-                value={capText(c)}
-                onFocus={() => {
-                  if (vref.current) {
-                    vref.current.currentTime =
-                      c.start + 0.01;
-                  }
-                }}
-                onChange={(e) =>
-                  setCaps((a) =>
-                    a.map((x, j) =>
-                      j === i
-                        ? retext(
-                          x,
-                          e.target.value
-                        )
-                        : x
-                    )
-                  )
-                }
-              />
-            ))
-          ) : (
-            <div className="msg">
-              Generate captions to edit them here.
-            </div>
-          )}
-        </section>
-
-        {/* VIDEO PREVIEW */}
-
-        <section className="col stage">
-          <div
-            className="vw"
-            ref={box}
-          >
-            <video
-              ref={vref}
-              src={url}
-              controls
-              playsInline
-              preload="metadata"
-            />
-
-            {cur && (
-              <div
-                className={
-                  'cap' +
-                  (drag ? ' drag' : '')
-                }
-                onPointerDown={startMove}
-                style={{
-                  left: `${pos.x}%`,
-                  top: `${pos.y}%`,
-
-                  width: 'auto',
-                  maxWidth: '88%',
-
-                  ...fam(
-                    captionLang === 'hi'
-                      ? 'Hind'
-                      : st.font
-                  ),
-
-                  fontSize: fs,
-
-                  fontWeight:
-                    st.bold ? 800 : 400,
-
-                  textTransform:
-                    st.upper
-                      ? 'uppercase'
-                      : 'none',
-
-                  color: st.c1,
-
-                  WebkitTextStroke:
-                    st.sw
-                      ? `${fs * st.sw
-                      }px ${st.stroke}`
-                      : 0,
-
-                  paintOrder: 'stroke fill',
-
-                  textShadow:
-                    st.glow
-                      ? `0 0 ${fs * 0.4
-                      }px ${st.c2}`
-                      : 'none',
-
-                  background:
-                    st.box || 'transparent',
-
-                  padding:
-                    st.box
-                      ? `${fs * 0.12
-                      }px ${fs * 0.3
-                      }px`
-                      : 0,
-
-                  borderRadius: fs * 0.3,
-                }}
-              >
-                <span
-                  key={ci}
-                  className={
-                    'in ' +
-                    (
-                      st.anim === 'slide'
-                        ? 'l-slide'
-                        : st.anim === 'fade'
-                          ? 'l-fade'
-                          : ''
-                    )
-                  }
-                >
-                  {shown.map((w, i) => {
-                    const on = i === ai;
-
-                    return (
-                      <span
-                        key={i}
-                        className={
-                          on &&
-                            (
-                              st.anim === 'pop' ||
-                              st.anim === 'reveal'
-                            )
-                            ? 'a-pop'
-                            : ''
-                        }
-                        style={{
-                          color:
-                            on && !st.box
-                              ? st.c2
-                              : st.c1,
-                        }}
-                      >
-                        {w.t}
-
-                        {
-                          i < shown.length - 1
-                            ? ' '
-                            : ''
-                        }
-                      </span>
-                    );
-                  })}
-                </span>
-
-                <span
-                  className="hdl"
-                  onPointerDown={startResize}
-                />
-              </div>
-            )}
-          </div>
-
-          {busy && (
-            <div
-              style={{ width: '70%' }}
-            >
-              <div className="msg">
-                {busy}
-              </div>
-
-              <div className="bar">
-                <i
-                  style={{
-                    width: `${prog * 100}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {note && (
-            <div className="note">
-              {note}
-            </div>
-          )}
-
-          {err && (
-            <div
-              className="msg"
-              style={{
-                color: '#ff6b6b',
-              }}
-            >
-              {err}
-            </div>
-          )}
-        </section>
-
-        {/* RIGHT PANEL */}
-
-        <section className="col">
-
-          <div className="lbl">
-            Language
-          </div>
-
-          <div className="f">
-            <select
-              value={lang}
-              disabled={!!busy}
-              onChange={(e) =>
-                setLang(e.target.value)
-              }
-            >
-              {LANGS.map(([v, n]) => (
-                <option
-                  key={v}
-                  value={v}
-                >
-                  {n}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lbl">
-            Transcription Engine
-          </div>
-
-          <div className="f">Gemini 3.5 Transcribe</div>
-          <button
-            className="btn"
-            style={{
-              width: '100%',
-              marginTop: 14,
-            }}
-            disabled={!!busy}
-            onClick={generate}
-          >
-            {caps.length
-              ? 'Regenerate captions'
-              : 'Generate captions'}
-          </button>
-
-          <div className="lbl">
-            Drag the caption on the video
-            to move it. Drag its corner dot
-            to resize.
-          </div>
-
-          <div className="lbl">
-            Position X / Y (%)
-          </div>
-
-          <div className="f">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              value={Math.round(pos.x)}
-              onChange={(e) =>
-                setPos({
-                  ...pos,
-                  x: +e.target.value,
-                })
-              }
-            />
-
-            <input
-              type="number"
-              min="0"
-              max="100"
-              value={Math.round(pos.y)}
-              onChange={(e) =>
-                setPos({
-                  ...pos,
-                  y: +e.target.value,
-                })
-              }
-            />
-          </div>
-
-          <div className="lbl">
-            Text size {scale}%
-          </div>
-
-          <input
-            type="range"
-            min="30"
-            max="250"
-            value={scale}
-            onChange={(e) =>
-              setScale(+e.target.value)
-            }
-            style={{
-              width: '100%',
-            }}
-          />
-
-          <div className="lbl">
-            Font
-          </div>
-
-          <div className="f">
-            <select
-              value={st.font}
-              onChange={(e) =>
-                upd('font', e.target.value)
-              }
-            >
-              {Object.keys(FONTS)
-                .filter((f) => f !== 'Hind')
-                .map((f) => (
-                  <option key={f}>
-                    {f}
-                  </option>
+                      fontFamily: `'${s.font}', sans-serif`, fontWeight: FONTS[s.font].w, textTransform: s.upper ? 'uppercase' : 'none', fontSize: 17, color: s.c1,
+                      background: s.box || '#1b1b26', borderRadius: 12, WebkitTextStroke: s.sw ? `${s.sw * 12}px ${s.stroke}` : 0, paintOrder: 'stroke fill',
+                      textShadow: s.glow ? `0 0 8px ${s.c2}` : 'none'
+                    }}>
+                    The <span style={{ color: s.c2, margin: '0 .25em' }}>quick</span> fox
+                  </button>
                 ))}
-            </select>
-          </div>
+              </div>
+              <div className="lbl">Font</div>
+              <select value={st.font} onChange={(e) => upd('font', e.target.value)}>{Object.keys(FONTS).filter((f) => f !== 'Hind').map((f) => <option key={f}>{f}</option>)}</select>
+              <div className="lbl">Animation</div>
+              <select value={st.anim} onChange={(e) => upd('anim', e.target.value)}>{ANIMS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+              <div className="lbl">Text size {scale}%</div>
+              <input type="range" min="30" max="250" value={scale} onChange={(e) => setScale(+e.target.value)} />
+              <div className="lbl">Outline {Math.round(st.sw * 100)}%</div>
+              <input type="range" min="0" max="30" value={Math.round(st.sw * 100)} onChange={(e) => upd('sw', +e.target.value / 100)} />
+              <div className="lbl">Position X / Y (%) — or drag the caption on the video</div>
+              <div className="f"><input type="number" min="0" max="100" value={Math.round(pos.x)} onChange={(e) => setPos({ ...pos, x: +e.target.value })} />
+                <input type="number" min="0" max="100" value={Math.round(pos.y)} onChange={(e) => setPos({ ...pos, y: +e.target.value })} />
+                <button className="btn ghost sm" onClick={() => setPos({ x: 50, y: 72 })}>Reset</button></div>
+              <div className="lbl">Colours: text · highlight · outline{st.box ? ' · box' : ''}</div>
+              <div className="f">
+                <input type="color" value={st.c1} onChange={(e) => upd('c1', e.target.value)} aria-label="Text colour" />
+                <input type="color" value={st.c2} onChange={(e) => upd('c2', e.target.value)} aria-label="Highlight colour" />
+                <input type="color" value={st.stroke} onChange={(e) => upd('stroke', e.target.value)} aria-label="Outline colour" />
+                {st.box && <input type="color" value={st.box} onChange={(e) => upd('box', e.target.value)} aria-label="Box colour" />}
+              </div>
+              <div className="chips">
+                <label className="chk"><input type="checkbox" checked={st.upper} onChange={(e) => upd('upper', e.target.checked)} />UPPERCASE</label>
+                <label className="chk"><input type="checkbox" checked={st.dim} onChange={(e) => upd('dim', e.target.checked)} />Dim other words</label>
+                <label className="chk"><input type="checkbox" checked={st.glow} onChange={(e) => upd('glow', e.target.checked)} />Glow</label>
+                <label className="chk"><input type="checkbox" checked={!!st.box} onChange={(e) => upd('box', e.target.checked ? '#111111' : null)} />Box</label>
+              </div>
+              <button className="btn ghost sm" onClick={() => setSt(STYLES.find((s) => s.id === st.id) || STYLES[0])}>Reset style</button>
+            </div>
+          )}
 
-          <div className="lbl">
-            Animation
-          </div>
-
-          <div className="f">
-            <select
-              value={st.anim}
-              onChange={(e) =>
-                upd('anim', e.target.value)
-              }
-            >
-              {[
-                ['pop', 'Word pop'],
-                ['reveal', 'Word by word'],
-                ['slide', 'Slide up'],
-                ['fade', 'Fade in'],
-                ['none', 'None'],
-              ].map(([v, n]) => (
-                <option
-                  key={v}
-                  value={v}
-                >
-                  {n}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="lbl">
-            Text / highlight / box colour
-          </div>
-
-          <div className="f">
-            <input
-              type="color"
-              value={st.c1}
-              onChange={(e) =>
-                upd('c1', e.target.value)
-              }
-            />
-
-            <input
-              type="color"
-              value={st.c2}
-              onChange={(e) =>
-                upd('c2', e.target.value)
-              }
-            />
-
-            {st.box && (
-              <input
-                type="color"
-                value={st.box}
-                onChange={(e) =>
-                  upd('box', e.target.value)
-                }
-              />
-            )}
-          </div>
+          {panel === 'frame' && (
+            <div className="pbody">
+              <div className="lbl">Frame</div>
+              <div className="frames">
+                {FRAMES.map((f) => (
+                  <button key={f.id} className={'frm' + (frameId === f.id ? ' on' : '')} onClick={() => setFrameId(f.id)}>
+                    <span className="shape" style={{ aspectRatio: f.w ? f.w / f.h : dims.w / dims.h }} /><b>{f.name}</b><small>{f.sub}</small>
+                  </button>
+                ))}
+              </div>
+              <div className="lbl">When the video does not fill the frame</div>
+              <div className="chips">{FITS.map(([v, n]) => <button key={v} disabled={!framed} className={'tab' + (fit === v && framed ? ' on' : '')} onClick={() => setFit(v)}>{n}</button>)}</div>
+              <div className="lbl">Quality</div>
+              <div className="chips">{[720, 1080].map((q) => <button key={q} disabled={!framed} className={'tab' + (quality === q && framed ? ' on' : '')} onClick={() => setQuality(q)}>{q}p</button>)}</div>
+              <p className="mute">Output: {out.W}×{out.H} · MP4 · CRF 18 · original audio</p>
+              <button className="btn wide" disabled={!caps.length || !!busy} onClick={exportMp4}>Export video</button>
+              <DonateCard />
+            </div>
+          )}
         </section>
       </div>
+      {dialogs}
     </>
   );
 }
