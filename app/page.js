@@ -15,6 +15,13 @@ const save = (blob, name) => {
   const a = document.createElement('a'); const u = URL.createObjectURL(blob);
   a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
 };
+const friendlyError = e => {
+  if (['NotAllowedError', 'SecurityError'].includes(e.name)) return 'Browser access blocked. Check the site permissions using the icon beside the address bar, allow the relevant blocked access, then reload. Local video upload does not require microphone permission.';
+  if (e.name === 'EncodingError' || e.name === 'NotSupportedError') return 'Cannot decode this video/audio format. Try an MP4 with H.264 video and AAC audio.';
+  if (e.name === 'NotReadableError') return 'Cannot read the file. Copy it to a local folder and select it again.';
+  if (/failed to fetch|networkerror|load failed/i.test(e.message)) return 'Network error. Check internet, VPN or blocked requests, then retry.';
+  return e.message || 'Unexpected error. Please retry.';
+};
 const norm = (s) => s.split(/\s+/).filter(Boolean).join(' ');
 
 // One editable caption row. Keeps its own text while typing, so spaces and punctuation are never swallowed.
@@ -23,9 +30,9 @@ function CapRow({ cap, i, active, onSelect, onText, onTime, onSplit, onMerge, on
   const [txt, setTxt] = useState(ext);
   useEffect(() => { if (norm(txt) !== ext) setTxt(ext); }, [ext]); // eslint-disable-line react-hooks/exhaustive-deps
   const timeIn = (val, which) => (
-    <input type="number" step="0.05" min="0" className="tin" key={which + val.toFixed(2)} defaultValue={val.toFixed(2)} aria-label={which}
+    <input type="number" step="any" min="0" className="tin" key={which + String(val)} defaultValue={String(val)} aria-label={which}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      onBlur={(e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n)) onTime(i, which === 'start' ? n : cap.start, which === 'end' ? n : cap.end); }} />
+      onBlur={(e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n) && n !== val) onTime(i, which === 'start' ? n : cap.start, which === 'end' ? n : cap.end); }} />
   );
   return (
     <div className={'crow' + (active ? ' live' : '')}>
@@ -131,30 +138,44 @@ export default function Page() {
       setBusy('Reading audio…');
       const audio = await decodeAudio(file);
       const duration = Math.min(audio.length / 16000, Number.isFinite(vref.current?.duration) ? vref.current.duration : Infinity);
-      setBusy('Generating captions with Gemini… Longer videos may take more time.');
+      setBusy('Uploading audio to Deepgram…');
       const fd = new FormData();
       const wav = encodeWav(audio);
       if (DEBUG) console.log('[Gemini audio]', { videoDuration: vref.current?.duration, audioDuration: audio.length / 16000, samples: audio.length, wavBytes: wav.size });
       fd.append('file', wav, 'audio.wav');
       fd.append('mode', lang);
       const key = getKey();
-      const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: key ? { 'x-gemini-key': key } : {} });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        if (/key is missing/i.test(j.error || '')) setKeyOpen(true);
-        const fallback = r.status === 413 ? 'The upload exceeds the server size limit. Try a smaller video.'
-          : [408, 504].includes(r.status) ? 'Caption generation timed out. Please retry.'
-            : r.status === 429 ? 'API limit reached. Please wait and retry.' : 'Caption generation failed. Please try again.';
-        throw new Error(typeof j.error === 'string' ? j.error : fallback);
+      const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: { 'x-caption-stream': '1', ...(key ? { 'x-gemini-key': key } : {}) } });
+      let j, status = r.status;
+      if (r.headers.get('content-type')?.includes('application/x-ndjson') && r.body) {
+        const reader = r.body.getReader(), decoder = new TextDecoder();
+        let pending = '';
+        const consume = line => {
+          if (!line.trim()) return;
+          const event = JSON.parse(line);
+          if (event.type === 'progress') setBusy(event.message);
+          if (event.type === 'result') { j = event.data; status = event.status; }
+        };
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            pending += decoder.decode(value, { stream: !done });
+            const lines = pending.split('\n'); pending = lines.pop(); lines.forEach(consume);
+            if (done) { consume(pending); break; }
+          }
+        } finally { reader.releaseLock(); }
+      } else j = await r.json().catch(() => ({}));
+      if (!j || status >= 400 || !j.success) {
+        throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
       }
       if (DEBUG) { console.log('[Gemini] Original and converted output', j.debug); console.table(j.words); }
       const nextCaps = buildCaptions(j.words, lang, duration);
       if (!nextCaps.length) throw new Error('No valid word timestamps returned.');
-      setNote(['Captions generated successfully.', j.warn].filter(Boolean).join(' '));
+      setNote([j.fallback?.message || 'Captions generated successfully.', j.fallback?.reason, j.timing === 'deepgram-boundary-corrected' ? 'Overlapping provider timestamps were shortened to the next word boundary; review flagged words.' : '', j.warn].filter(Boolean).join(' '));
       resetCaps(nextCaps); setCaptionLang(lang); setPanel('caps'); setProg(1);
       seek(0);
     } catch (e) {
-      setErr(e.message === 'Failed to fetch' ? 'Network error. Check your internet connection.' : e.message);
+      setErr(friendlyError(e));
     } finally { setBusy(''); }
   }
 
@@ -166,7 +187,7 @@ export default function Page() {
       const v = vref.current;
       if (!v?.videoWidth) throw new Error('Video is not ready.');
       const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
-      const dev = captionLang === 'hi';
+      const dev = captionLang === 'hi' || caps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
       const fname = dev ? 'Hind' : st.font;
       await ensureFonts([fname]);
       const ass = buildASS(caps, st, { ...pos, scale }, W, H, dev, makeMeasure());
@@ -176,14 +197,14 @@ export default function Page() {
       save(blob, file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}.mp4`);
       setProg(1); setDonate(true);
     } catch (e) {
-      console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + e.message);
+      console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + friendlyError(e));
     } finally { setBusy(''); setExporting(false); }
   }
 
   // ---------------- caption editing ----------------
   const ci = useMemo(() => caps.findIndex((c) => t >= c.start && t < c.end), [caps, t]);
   const [sel, setSel] = useState(-1);
-  const selectCap = (i) => { setSel(i); if (capsRef.current[i]) seek(capsRef.current[i].start + 0.01); };
+  const selectCap = (i) => { setSel(i); if (capsRef.current[i]) seek(capsRef.current[i].start); };
   const onText = (i, v) => commit(capsRef.current.map((c, j) => (j === i ? setText(c, v) : c)), 't' + i);
   const onTime = (i, s, e) => commit(setTimes(capsRef.current, i, s, e, dur || Infinity), 'time' + i);
   const onSplit = (i) => commit(splitCap(capsRef.current, i));
@@ -220,13 +241,14 @@ export default function Page() {
   };
 
   const cur = caps[ci];
-  const dev = captionLang === 'hi';
+  const dev = captionLang === 'hi' || caps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
   const fname = dev ? 'Hind' : st.font;
   const F = FONTS[fname];
   const fs = vh * 0.06 * (scale / 100);
   const hl = st.c2.toLowerCase() !== st.c1.toLowerCase();
-  const ai = cur ? cur.words.reduce((a, w, i) => (t >= w.s ? i : a), 0) : 0;
-  const shown = cur ? (st.anim === 'reveal' ? cur.words.slice(0, ai + 1) : cur.words) : [];
+  const ai = cur ? cur.words.findIndex(w => t >= w.s && t < w.e) : -1;
+  const revealed = cur ? cur.words.filter(w => t >= w.s).length : 0;
+  const shown = cur ? (st.anim === 'reveal' ? cur.words.slice(0, revealed) : cur.words) : [];
   const upd = (k, v) => setSt((s) => ({ ...s, [k]: v }));
   const out = outSize(frame, quality, dims.w, dims.h);
 
@@ -311,7 +333,7 @@ export default function Page() {
           {caps.length > 0 && <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}
 
           {busy && (
-            <div className="busy"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <DonateCard title="Rendering… support while you wait ☕" />}</div>
+            <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <DonateCard title="Rendering… support while you wait ☕" />}</div>
           )}
           {note && <div className="note" role="status" aria-live="polite">{note}</div>}
           {err && <div className="errmsg" role="alert">{err}</div>}

@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { toHinglishFull } from '../../../lib/translit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -112,7 +113,7 @@ async function transcribe(wav, duration, mode) {
       await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue;
     }
     console.error('[DEEPGRAM ERROR]', response.status, (await response.text()).slice(0, 500));
-    fail(`Deepgram request failed (${response.status}). Check API key, credits or service availability.`, response.status);
+    fail(providerMessage('Deepgram', response.status), response.status);
   }
   const alt = result?.results?.channels?.[0]?.alternatives?.[0];
   const source = alt?.words;
@@ -137,7 +138,7 @@ async function transcribe(wav, duration, mode) {
     console.warn('[DEEPGRAM INVALID WORDS]', issues);
     fail('Deepgram returned invalid word timings or tokens. See terminal logs.', 422);
   }
-  return { model, originalText: alt.transcript || tokens.join(' '), words: tokens.map((text, i) => ({ text, timestamp: [timings[i].start, timings[i].end], uncertain: corrected.has(i) || (typeof source[i].confidence === 'number' && source[i].confidence < 0.6), timingCorrected: corrected.has(i) })) };
+  return { model, originalText: alt.transcript || tokens.join(' '), words: tokens.map((text, i) => ({ text, timestamp: [timings[i].start, timings[i].end], uncertain: corrected.has(i) || (typeof source[i].confidence === 'number' && source[i].confidence < 0.6), originalTimestamp: [source[i].start, source[i].end], timingCorrected: corrected.has(i) })) };
 }
 
 // Convert caption language without changing timing
@@ -179,6 +180,7 @@ Preserve punctuation.
 Return the same number of words in the same order.
 `,
 
+        httpOptions: { timeout: 25000 },
         responseMimeType: 'application/json',
 
         responseSchema: {
@@ -239,7 +241,18 @@ Return the same number of words in the same order.
   return out;
 }
 
-export async function POST(req) {
+function providerMessage(provider, status, name = '') {
+  const hint = provider === 'Gemini' ? 'Open Google AI Studio, check the API key, project permissions and model access.' : 'Check the Deepgram project API key, permissions and billing in the Deepgram Console; contact the app administrator if needed.';
+  if ([401, 403].includes(status)) return `${provider}: API access denied. ${hint}`;
+  if (status === 402) return `${provider}: Credits or billing unavailable. ${hint}`;
+  if (status === 429) return `${provider}: Quota or rate limit reached. Wait and retry, or check billing and quota.`;
+  if (status === 413) return 'Audio exceeds the upload limit. Try a shorter video.';
+  if ([408, 504].includes(status) || /timeout|abort/i.test(name)) return `${provider}: Request timed out. Try a shorter video or retry later.`;
+  if (status === 404) return `${provider}: Model or endpoint unavailable. ${hint}`;
+  return `${provider}: Service or network request failed. Check connectivity and retry.`;
+}
+
+async function run(req, progress) {
   let provider = 'Deepgram';
   console.log('[CAPTIONFORGE DEEPGRAM FINAL]');
   try {
@@ -251,22 +264,57 @@ export async function POST(req) {
     const wav = Buffer.from(await file.arrayBuffer());
     if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data' || wav.readUInt16LE(20) !== 1 || wav.readUInt16LE(22) !== 1 || wav.readUInt32LE(24) !== 16000 || wav.readUInt16LE(34) !== 16 || wav.readUInt32LE(40) !== wav.length - 44 || (wav.length - 44) % 2 !== 0) fail('Expected 16 kHz mono PCM WAV audio.', 400);
     const duration = (wav.length - 44) / 32000;
+    progress('Transcribing audio and extracting word timestamps with Deepgram…');
     const { model, originalText, words: rawWords } = await transcribe(wav, duration, mode);
     let words = rawWords;
+    let fallback = null;
+    let textProvider = 'Deepgram';
     if (mode === 'hinglish' && rawWords.some(w => /[\u0900-\u097f]/.test(w.text))) {
       provider = 'Gemini';
-      const key = (req.headers.get('x-gemini-key') || process.env.GEMINI_API_KEY || '').trim();
-      if (!key) fail('Add GEMINI_API_KEY to .env.local for language conversion.', 500);
-      words = await convert(new GoogleGenAI({ apiKey: key }), rawWords, mode);
+      progress('Deepgram timestamps ready. Converting text to Hinglish with Gemini…');
+      try {
+        const key = (req.headers.get('x-gemini-key') || process.env.GEMINI_API_KEY || '').trim();
+        if (!key) fail('Gemini API key is missing. Add a key in API key settings or ask the administrator.', 401);
+        words = await convert(new GoogleGenAI({ apiKey: key }), rawWords, mode);
+        textProvider = 'Gemini';
+      } catch (error) {
+        const reason = error.safe ? error.message : providerMessage('Gemini', Number(error.status || error.code), error.name);
+        progress('Gemini conversion failed. Using Deepgram transcript and local Hinglish conversion…');
+        words = rawWords.map(w => {
+          const text = toHinglishFull(w.text);
+          return { ...w, text: text && !/\s/.test(text) ? text : w.text, uncertain: true };
+        });
+        textProvider = 'Deepgram + local transliteration';
+        fallback = { provider: 'Gemini', reason, message: 'Gemini conversion failed. Captions recovered from Deepgram using local Hinglish conversion. Review spelling before export.' };
+      }
     }
     if (DEBUG) console.table(words.map((w, i) => ({ index: i, original: rawWords[i].text, final: w.text, start: w.timestamp[0], end: w.timestamp[1] })));
-    return Response.json({ success: true, message: 'Captions generated successfully.', words, text: words.map(w => w.text).join(' '), duration, model, timing: words.some(w => w.timingCorrected) ? 'deepgram-boundary-corrected' : 'deepgram-word-timestamps', uncertainWords: words.filter(w => w.uncertain).length, warn: 'Review transcription and synchronization before exporting.', ...(DEBUG ? { debug: { duration, originalText, rawWords, convertedWords: words, convertedText: words.map(w => w.text).join(' ') } } : {}) });
+    return Response.json({ success: true, fallback, textProvider, message: 'Captions generated successfully.', words, text: words.map(w => w.text).join(' '), duration, model, timing: words.some(w => w.timingCorrected) ? 'deepgram-boundary-corrected' : 'deepgram-word-timestamps', uncertainWords: words.filter(w => w.uncertain).length, warn: 'Review transcription and synchronization before exporting.', ...(DEBUG ? { debug: { duration, originalText, rawWords, convertedWords: words, convertedText: words.map(w => w.text).join(' ') } } : {}) });
   } catch (error) {
     if (error.safe) return Response.json({ error: error.message }, { status: error.status });
     const status = Number(error.status || error.code);
     console.error('[CAPTION ERROR]', { provider, status, name: error.name });
     const code = status === 429 ? 429 : [401, 403].includes(status) ? 403 : status === 413 ? 413 : [408, 504].includes(status) || /timeout|abort/i.test(error.name || '') ? 504 : 502;
-    const message = { 429: 'API quota exceeded. Please wait and retry.', 403: 'API key invalid or access denied.', 413: 'Audio exceeds API upload limit.', 504: 'Request timed out. Please retry.', 502: 'Request failed. Check model access and connection.' }[code];
-    return Response.json({ error: `${provider}: ${message}` }, { status: code });
+    return Response.json({ error: providerMessage(provider, status, error.name) }, { status: code });
   }
+}
+
+// Keep the original JSON API for existing clients; opt-in NDJSON provides live stages.
+export async function POST(req) {
+  if (req.headers.get('x-caption-stream') !== '1') return run(req, () => {});
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = data => { if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(data) + '\n')); };
+      try {
+        const response = await run(req, message => send({ type: 'progress', message }));
+        send({ type: 'result', status: response.status, data: await response.json() });
+      } catch {
+        send({ type: 'result', status: 502, data: { error: 'Caption processing failed. Please retry.' } });
+      } finally { if (!cancelled) controller.close(); }
+    },
+    cancel() { cancelled = true; },
+  });
+  return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
 }
