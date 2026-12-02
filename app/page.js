@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { captionLayout, captionMotion, wordScale } from '../lib/caption-render';
 import { STYLES, FONTS, ANIMS, FRAMES, FITS } from '../lib/styles';
 import { buildCaptions, capText, decodeAudio, encodeWav, toSRT } from '../lib/captions';
 import { buildASS, ensureFonts, exportVideo, makeMeasure, outSize } from '../lib/export';
@@ -251,6 +252,13 @@ export default function Page() {
   const shown = cur ? (st.anim === 'reveal' ? cur.words.slice(0, revealed) : cur.words) : [];
   const upd = (k, v) => setSt((s) => ({ ...s, [k]: v }));
   const out = outSize(frame, quality, dims.w, dims.h);
+  const [fontRevision, setFontRevision] = useState(0);
+  useEffect(() => { let alive = true; ensureFonts([fname]).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fname]);
+  const measure = useMemo(() => typeof document === 'undefined' ? null : makeMeasure(), []);
+  const layout = useMemo(() => cur && measure ? captionLayout(shown, st, fname, F.w, out.W, out.H, scale, measure) : null, [cur, revealed, st, fname, F.w, out.W, out.H, scale, measure, fontRevision]);
+  const displayScale = vh / out.H;
+  const motion = captionMotion(st.anim, cur ? t - cur.start : 0);
+
 
   const header = (
     <header className="top">
@@ -305,21 +313,19 @@ export default function Page() {
             <video ref={vref} className={'vfill ' + (framed && fit === 'fill' ? 'cover' : 'contain')} src={url} playsInline preload="metadata" onClick={toggle}
               onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); setDims({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight }); }}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-            {cur && (
-              <div className={'cap' + (drag ? ' drag' : '')} onPointerDown={(e) => { e.preventDefault(); startMove(e); }}
-                style={{
-                  left: `${pos.x}%`, top: `${pos.y}%`, maxWidth: '88%', fontFamily: `'${fname}', 'Hind', sans-serif`, fontSize: fs, fontWeight: F.w, lineHeight: 1.15,
-                  textTransform: st.upper ? 'uppercase' : 'none', color: st.c1, WebkitTextStroke: st.sw ? `${fs * st.sw}px ${st.stroke}` : 0, paintOrder: 'stroke fill',
-                  textShadow: st.glow ? `0 0 ${fs * 0.25}px ${st.c2}, 0 0 ${fs * 0.5}px ${st.c2}` : 'none',
-                  background: st.box || 'transparent', padding: st.box ? `${fs * 0.12}px ${fs * 0.3}px` : 0, borderRadius: st.box ? fs * 0.3 : 0
-                }}>
-                <span key={ci} className={'in ' + (st.anim === 'slide' ? 'l-slide' : st.anim === 'fade' ? 'l-fade' : st.anim === 'zoom' ? 'l-zoom' : '')}>
-                  {shown.map((w, i) => {
-                    const on = i === ai;
-                    return <span key={i} className={on && (st.anim === 'pop' || st.anim === 'reveal') ? 'a-pop' : ''}
-                      style={{ color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? 0.6 : 1 }}>{w.t}{i < shown.length - 1 ? ' ' : ''}</span>;
-                  })}
-                </span>
+            {cur && layout && layout.lines.length > 0 && (
+              <div className={'cap' + (drag ? ' drag' : '')} onPointerDown={startMove}
+                style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: layout.width * displayScale, height: layout.height * displayScale,
+                  fontFamily: `'${fname}', 'Hind', sans-serif`, fontSize: layout.px * displayScale, fontWeight: F.w, lineHeight: 1.15,
+                  color: st.c1, WebkitTextStroke: st.sw ? `${fs * st.sw}px ${st.stroke}` : 0, paintOrder: 'stroke fill' }}>
+                <div style={{ position: 'absolute', inset: 0, opacity: motion.opacity, transform: `translateY(${motion.dy * vh}px) scale(${motion.scale})`, background: st.box || 'transparent', borderRadius: st.box ? fs * .3 : 0 }}>
+                  {layout.lines.flatMap(line => line.words.map(item => {
+                    const w = item.word, on = t >= w.s && t < w.e;
+                    return <span key={item.index} style={{ position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale}px)`, top: `calc(50% + ${line.y * displayScale}px)`,
+                      transform: `translate(-50%, -50%) scale(${wordScale(st.anim, t - w.s, on)})`, color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? .6 : 1,
+                      textShadow: st.glow ? `0 0 ${fs * .25}px ${st.c2}, 0 0 ${fs * .5}px ${st.c2}` : 'none' }}>{item.text}</span>;
+                  }))}
+                </div>
                 <span className="hdl" onPointerDown={startResize} />
               </div>
             )}
