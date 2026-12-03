@@ -26,8 +26,41 @@ const friendlyError = e => {
 };
 const norm = (s) => s.split(/\s+/).filter(Boolean).join(' ');
 
+function HeaderIcon({ name }) {
+  const paths = { menu: 'M4 6h16M4 12h16M4 18h16', close: 'm6 6 12 12M18 6 6 18', key: 'M15 3a6 6 0 0 0-5.7 7.9L3 17v4h4v-3h3v-3l2.1-2.3A6 6 0 1 0 15 3Z M16 8h.01', undo: 'm9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12', redo: 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12', download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4' };
+  return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
+
+// Read-only diagnostics; never mutate caption or word timings.
+function captionIssues(caps, duration) {
+  const issues = caps.map(() => []);
+  const epsilon = 1e-7; // Ignore floating-point arithmetic noise only.
+  const valid = (s, e) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s;
+  let previous = null;
+  caps.forEach((cap, i) => {
+    if (!valid(cap.start, cap.end)) issues[i].push('Invalid caption start or end time.');
+    if (duration > 0 && cap.end > duration + epsilon) issues[i].push('Caption ends outside the video.');
+    if (valid(cap.start, cap.end)) {
+      if (previous && cap.start < previous.end - epsilon) {
+        issues[i].push(`Timing overlaps or precedes caption ${previous.i + 1}.`);
+        issues[previous.i].push(`Timing overlaps or follows caption ${i + 1}.`);
+      }
+      if (!previous || cap.end > previous.end) previous = { i, end: cap.end };
+    }
+    let prior = null;
+    cap.words.forEach((word, j) => {
+      const name = `Word ${j + 1} (${word.t})`;
+      if (!valid(word.s, word.e)) { issues[i].push(`${name}: invalid timing.`); return; }
+      if (word.s < cap.start - epsilon || word.e > cap.end + epsilon) issues[i].push(`${name}: outside caption timing.`);
+      if (prior && word.s < prior.e - epsilon) issues[i].push(`${name}: overlaps or precedes word ${prior.j + 1} (${prior.t}).`);
+      if (!prior || word.e > prior.e) prior = { ...word, j };
+    });
+  });
+  return issues;
+}
+
 // One editable caption row. Keeps its own text while typing, so spaces and punctuation are never swallowed.
-function CapRow({ cap, i, active, onSelect, onText, onTime, onSplit, onMerge, onDel, onAdd, isLast }) {
+function CapRow({ cap, i, active, issues = [], onSelect, onText, onTime, onSplit, onMerge, onDel, onAdd, isLast }) {
   const ext = capText(cap);
   const [txt, setTxt] = useState(ext);
   useEffect(() => { if (norm(txt) !== ext) setTxt(ext); }, [ext]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -37,12 +70,18 @@ function CapRow({ cap, i, active, onSelect, onText, onTime, onSplit, onMerge, on
       onBlur={(e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n) && n !== val) onTime(i, which === 'start' ? n : cap.start, which === 'end' ? n : cap.end); }} />
   );
   return (
-    <div className={'crow' + (active ? ' live' : '')}>
+    <div className={'crow' + (active ? ' live' : '') + (issues.length || cap.words.some(w => w.uncertain) ? ' needs-review' : '')}>
       <div className="crow-top">
         <span className="cn">{i + 1}</span>{timeIn(cap.start, 'start')}<span className="mute">→</span>{timeIn(cap.end, 'end')}
         <span className="grow" />
         <button className="ib" onClick={() => onSelect(i)} aria-label="Play from here">▶</button>
       </div>
+      {issues.length > 0 && <div className="live-review" role="status">
+        <strong className="review-heading"><span aria-hidden="true">⚠</span> Timing issue detected · Caption {i + 1}</strong>
+        {issues.map((issue, n) => <div key={n} className="review-reason">{issue}</div>)}
+        <div className="review-help">Check the start and end times and adjust them if needed.</div>
+      </div>}
+      {cap.words.some(w => w.uncertain) && <div className="review-label"><strong className="review-heading"><span aria-hidden="true">⚠</span> Original transcription warning</strong><div>Review these words: {cap.words.filter(w => w.uncertain).map(w => w.t).join(' · ')}</div></div>}
       <textarea className="capin" rows={2} value={txt} onFocus={() => onSelect(i)}
         onChange={(e) => { setTxt(e.target.value); onText(i, e.target.value); }} />
       <div className="crow-act">
@@ -102,9 +141,11 @@ export default function Page() {
   const [prog, setProg] = useState(0);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  const [reviewWarnings, setReviewWarnings] = useState([]);
   const [t, setT] = useState(0);
   const [vh, setVh] = useState(400);
   const [dur, setDur] = useState(0);
+  const liveIssues = useMemo(() => captionIssues(caps, dur), [caps, dur]);
   const [dims, setDims] = useState({ w: 9, h: 16 });
   const [playing, setPlaying] = useState(false);
   const [panel, setPanel] = useState('gen');
@@ -112,6 +153,19 @@ export default function Page() {
   const [keyOpen, setKeyOpen] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [donate, setDonate] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState(false);
+  const headerMenuRef = useRef(null);
+  useEffect(() => {
+    if (!headerMenu) return;
+    const outside = e => { if (!headerMenuRef.current?.contains(e.target)) setHeaderMenu(false); };
+    const escape = e => { if (e.key === 'Escape') { setHeaderMenu(false); headerMenuRef.current?.querySelector('button')?.focus(); } };
+    const media = window.matchMedia('(max-width: 900px)');
+    const resize = e => { if (!e.matches) setHeaderMenu(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    media.addEventListener('change', resize);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); media.removeEventListener('change', resize); };
+  }, [headerMenu]);
 
   const vref = useRef(null), bgRef = useRef(null), box = useRef(null);
   const frame = FRAMES.find((f) => f.id === frameId);
@@ -142,7 +196,7 @@ export default function Page() {
 
   const pick = (f) => {
     if (!f || busy) return;
-    setFile(f); setUrl(URL.createObjectURL(f)); resetCaps([]); setErr(''); setNote(''); setT(0); setProg(0); setPanel('gen'); setPlaying(false);
+    setFile(f); setUrl(URL.createObjectURL(f)); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); setPanel('gen'); setPlaying(false);
   };
   const seek = (s) => { const v = vref.current; if (v) { v.currentTime = Math.max(0, s); setT(v.currentTime); } };
   const toggle = () => { const v = vref.current; if (!v) return; if (v.paused) v.play(); else v.pause(); };
@@ -186,10 +240,11 @@ export default function Page() {
         throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
       }
       if (DEBUG) { console.log('[Gemini] Original and converted output', j.debug); console.table(j.words); }
-      const nextCaps = buildCaptions(j.words, lang, duration);
+      const warnings = [...(j.warnings || [])];
+      const nextCaps = buildCaptions(j.words, lang, duration, warnings);
       if (!nextCaps.length) throw new Error('No valid word timestamps returned.');
       setNote([j.fallback?.message || 'Captions generated successfully.', j.fallback?.reason, j.timing === 'deepgram-boundary-corrected' ? 'Overlapping provider timestamps were shortened to the next word boundary; review flagged words.' : '', j.warn].filter(Boolean).join(' '));
-      resetCaps(nextCaps); setCaptionLang(lang); setPanel('caps'); setProg(1);
+      setReviewWarnings(warnings); resetCaps(nextCaps); setCaptionLang(lang); setPanel('caps'); setProg(1);
       seek(0);
     } catch (e) {
       setErr(friendlyError(e));
@@ -281,14 +336,29 @@ export default function Page() {
       <span className="brand"><i className="logo" />CaptionForge</span>
       <div className="row tight top-actions">
         <ThemeToggle />
-        <button className="btn ghost sm" onClick={() => setKeyOpen(true)}>{hasKey ? '🔑 API key' : '🔑 Add API key'}</button>
+        <button className="btn ghost sm header-desktop" onClick={() => setKeyOpen(true)}>{hasKey ? '🔑 API key' : '🔑 Add API key'}</button>
         {file && <>
-          <button className="btn ghost sm" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
-          <button className="btn ghost sm" onClick={redo} disabled={!hist.future.length} aria-label="Redo">↷</button>
-          <button className="btn ghost sm hide-s" disabled={!!busy} onClick={() => { setFile(null); setUrl(''); resetCaps([]); setErr(''); setNote(''); setT(0); setProg(0); }}>New video</button>
-          <button className="btn ghost sm hide-s" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
+          <button className="btn ghost sm header-desktop" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
+          <button className="btn ghost sm header-desktop" onClick={redo} disabled={!hist.future.length} aria-label="Redo">↷</button>
+          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => { setFile(null); setUrl(''); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); }}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
+          <button className="btn ghost sm header-desktop" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
           <button className="btn sm" disabled={!caps.length || !!busy} onClick={exportMp4}>Export</button>
         </>}
+        <div className="header-menu-wrap" ref={headerMenuRef}>
+          <button type="button" className="btn ghost sm header-menu-toggle" aria-label={headerMenu ? 'Close more options' : 'Open more options'} aria-expanded={headerMenu} aria-controls="header-more-options" onClick={() => setHeaderMenu(v => !v)}>
+            <HeaderIcon name={headerMenu ? 'close' : 'menu'} />
+          </button>
+          {headerMenu && <div className="header-menu" id="header-more-options">
+            <div className="header-menu-title">More options</div>
+            <button type="button" onClick={() => { setHeaderMenu(false); setKeyOpen(true); }}><HeaderIcon name="key" />{hasKey ? 'API key settings' : 'Add API key'}</button>
+            {file && <>
+              <button type="button" disabled={!hist.past.length} onClick={() => { undo(); setHeaderMenu(false); }}><HeaderIcon name="undo" />Undo</button>
+              <button type="button" disabled={!hist.future.length} onClick={() => { redo(); setHeaderMenu(false); }}><HeaderIcon name="redo" />Redo</button>
+              <div className="header-menu-divider" />
+              <button type="button" disabled={!caps.length || !!busy} onClick={() => { save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt'); setHeaderMenu(false); }}><HeaderIcon name="download" />Download SRT</button>
+            </>}
+          </div>}
+        </div>
       </div>
     </header>
   );
@@ -363,6 +433,12 @@ export default function Page() {
             <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <DonateCard title="Rendering… support while you wait ☕" />}</div>
           )}
           {note && <div className="note" role="status" aria-live="polite">{note}</div>}
+          {reviewWarnings.length > 0 && <div className="caption-review" role="status">
+            <strong className="review-heading"><span aria-hidden="true">⚠</span> Captions generated — review recommended</strong>
+            <p>{reviewWarnings.length} flagged entries. {reviewWarnings.filter(w => w.omitted).length} could not be placed on the timeline. Review the original details below; add missing text using the caption editor.</p>
+            <details><summary>View original details</summary><ul>{reviewWarnings.map((w, i) => <li key={i}><b>{w.text || '(empty text)'}</b> · {w.reasons.join(', ')} · {w.originalTimestamp?.map(v => Number.isFinite(v) ? v : 'unknown').join(' – ')} s{w.omitted ? ' · Not placed' : ''}</li>)}</ul></details>
+            <div className="review-actions"><button className="btn ghost sm" onClick={() => setPanel('caps')}>Review captions</button><button className="btn ghost sm" onClick={() => setPanel('gen')}>Regenerate options</button><button className="btn ghost sm" onClick={() => setReviewWarnings([])}>Dismiss details</button></div>
+          </div>}
           {err && <div className="errmsg" role="alert">{err}</div>}
         </section>
 
@@ -390,8 +466,9 @@ export default function Page() {
               {caps.length ? (
                 <>
                   <div className="row tight"><button className="btn ghost sm" onClick={() => onAdd(-1)}>+ Add at start</button><span className="mute">{caps.length} captions · edit text, times, split or merge</span></div>
+                  {liveIssues.some(items => items.length) && <div className="live-review review-summary" role="status"><strong className="review-heading"><span aria-hidden="true">⚠</span> {liveIssues.filter(items => items.length).length} captions need timing review</strong><div>Check the highlighted captions below. Edit their times to resolve the warnings.</div></div>}
                   {caps.map((c, i) => (
-                    <CapRow key={i} cap={c} i={i} active={i === ci || i === sel} isLast={i === caps.length - 1}
+                    <CapRow key={i} cap={c} i={i} issues={liveIssues[i]} active={i === ci || i === sel} isLast={i === caps.length - 1}
                       onSelect={selectCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} />
                   ))}
                 </>
@@ -401,7 +478,7 @@ export default function Page() {
 
           {panel === 'style' && (
             <div className="pbody">
-              <div className="style-heading"><b>Caption studio</b><span className="mute">{STYLES.length} free looks</span></div>
+              <nav className="mobile-style-nav" aria-label="Style sections">{[["style-presets", "Styles"], ["style-fonts", "Fonts"], ["style-motion", "Motion"], ["style-controls", "Adjust"]].map(([id, label]) => <button key={id} type="button" className="tab" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}>{label}</button>)}</nav><div id="style-presets" className="style-heading"><b>Caption studio</b><span className="mute">{STYLES.length} free looks</span></div>
               <label className="lbl" htmlFor="style-sample">Try your own text</label><input id="style-sample" className="capin" value={sample} maxLength={60} onChange={e => setSample(e.target.value)} />
               <input className="capin style-search" aria-label="Search styles" placeholder="Search style or font…" value={styleSearch} onChange={e => setStyleSearch(e.target.value)} />
               <div className="style-filters">{[['all', 'All'], ['clean', 'Normal'], ['bold', 'Viral'], ['premium', 'Premium'], ['signature', 'Signature'], ['cinematic', 'Cinema'], ['animated', 'Animated'], ['hindi', 'Hindi']].map(([id, label]) => <button key={id} className={'tab' + (styleGroup === id ? ' on' : '')} onClick={() => setStyleGroup(id)}>{label}</button>)}</div>
@@ -417,7 +494,7 @@ export default function Page() {
                   </button>
                 ))}
               </div>
-              <div className="lbl">Font {dev && <span>· Hindi uses a Devanagari-compatible font</span>}</div>
+              <div id="style-fonts" className="lbl">Font {dev && <span>· Hindi uses a Devanagari-compatible font</span>}</div>
               <div className="font-picker" role="group" aria-label="Caption font">
                 {Object.entries(FONTS).map(([f, info]) => {
                   const unavailable = dev && !info.dev;
@@ -428,8 +505,8 @@ export default function Page() {
                 })}
               </div>
               <div className="gallery-heading"><div className="lbl">Animation</div><button type="button" className="gallery-pause" aria-pressed={motionPaused} onClick={() => setMotionPaused(v => !v)}>{motionPaused ? 'Play previews' : 'Pause previews'}</button></div>
-              <div ref={motionGallery} className={'motion-picker live-motion ' + (motionVisible && !motionPaused ? 'is-playing' : '')}>{ANIMS.map(([v, n]) => <button type="button" key={v} aria-pressed={st.anim === v} className={'motion-choice ' + (st.anim === v ? 'on' : '')} onClick={() => { upd('anim', v); setMotionReplay(k => k + 1); }}><span className={'motion-demo motion-' + v} key={st.anim === v ? motionReplay : 0}><span className="sample-word">{v === 'reveal' ? 'Go' : 'Aa'}</span>{v === 'reveal' && <span className="reveal-second"> now</span>}</span><small>{n}</small></button>)}</div>
-              <div className="lbl">Text size {scale}%</div>
+              <div id="style-motion" ref={motionGallery} className={'motion-picker live-motion ' + (motionVisible && !motionPaused ? 'is-playing' : '')}>{ANIMS.map(([v, n]) => <button type="button" key={v} aria-pressed={st.anim === v} className={'motion-choice ' + (st.anim === v ? 'on' : '')} onClick={() => { upd('anim', v); setMotionReplay(k => k + 1); }}><span className={'motion-demo motion-' + v} key={st.anim === v ? motionReplay : 0}><span className="sample-word">{v === 'reveal' ? 'Go' : 'Aa'}</span>{v === 'reveal' && <span className="reveal-second"> now</span>}</span><small>{n}</small></button>)}</div>
+              <div id="style-controls" className="lbl">Text size {scale}%</div>
               <input type="range" min="30" max="250" value={scale} onChange={(e) => setScale(+e.target.value)} />
               <div className="lbl">Outline {Math.round(st.sw * 100)}%</div>
               <input type="range" min="0" max="30" value={Math.round(st.sw * 100)} onChange={(e) => upd('sw', +e.target.value / 100)} />

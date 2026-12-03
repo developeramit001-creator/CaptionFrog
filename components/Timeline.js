@@ -19,7 +19,7 @@ export default function Timeline({ caps, duration, t, sel, onSelect, onSeek, onE
         <div className="tl" ref={track}
             onPointerDown={(e) => { const r = track.current.getBoundingClientRect(); onSeek(((e.clientX - r.left) / r.width) * duration); }}>
             {caps.map((c, i) => (
-                <div key={i} className={'tlb' + (i === sel ? ' on' : '')} style={{ left: pct(c.start), width: pct(c.end - c.start) }}
+                <div key={i} className={'tlb' + (i === sel ? ' on' : '') + (c.words.some(w => w.uncertain) ? ' needs-review' : '')} style={{ left: pct(c.start), width: pct(c.end - c.start) }}
                     onPointerDown={(e) => drag(e, i, 'm')} title={c.words.map((w) => w.t).join(' ')}>
                     <span className="tlh l" onPointerDown={(e) => drag(e, i, 'l')} />
                     <span className="tlt">{c.words.map((w) => w.t).join(' ')}</span>

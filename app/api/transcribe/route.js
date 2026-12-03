@@ -134,11 +134,24 @@ async function transcribe(wav, duration, mode) {
     }
   }
   const issues = validateTimings(timings, tokens, duration);
-  if (issues.length || tokens.some(t => !t || /\s/.test(t))) {
-    console.warn('[DEEPGRAM INVALID WORDS]', issues);
-    fail('Deepgram returned invalid word timings or tokens. See terminal logs.', 422);
+  const warnings = [];
+  const words = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const text = tokens[i], { start, end } = timings[i];
+    const previous = words[words.length - 1];
+    const invalid = !text || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > duration || (previous && start < previous.timestamp[1]);
+    const reasons = [];
+    if (invalid) reasons.push(!text ? 'Empty text' : 'Unusable or overlapping timing');
+    if (corrected.has(i)) reasons.push('End timing corrected');
+    if (/\s/.test(text)) reasons.push('Multiple words share one timing');
+    if (typeof source[i].confidence === 'number' && source[i].confidence < 0.6) reasons.push('Low transcription confidence');
+    if (reasons.length) warnings.push({ index: i, text, originalTimestamp: [source[i].start, source[i].end], reasons, omitted: Boolean(invalid) });
+    if (invalid) continue;
+    words.push({ text, timestamp: [start, end], uncertain: reasons.length > 0, originalTimestamp: [source[i].start, source[i].end], timingCorrected: corrected.has(i) });
   }
-  return { model, originalText: alt.transcript || tokens.join(' '), words: tokens.map((text, i) => ({ text, timestamp: [timings[i].start, timings[i].end], uncertain: corrected.has(i) || (typeof source[i].confidence === 'number' && source[i].confidence < 0.6), originalTimestamp: [source[i].start, source[i].end], timingCorrected: corrected.has(i) })) };
+  if (warnings.length) console.warn('[DEEPGRAM REVIEW]', { issues, warnings });
+  if (!words.length) fail('No usable timed captions were returned. Please regenerate captions.', 422);
+  return { model, originalText: alt.transcript || tokens.join(' '), words, warnings };
 }
 
 // Convert caption language without changing timing
@@ -265,7 +278,7 @@ async function run(req, progress) {
     if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data' || wav.readUInt16LE(20) !== 1 || wav.readUInt16LE(22) !== 1 || wav.readUInt32LE(24) !== 16000 || wav.readUInt16LE(34) !== 16 || wav.readUInt32LE(40) !== wav.length - 44 || (wav.length - 44) % 2 !== 0) fail('Expected 16 kHz mono PCM WAV audio.', 400);
     const duration = (wav.length - 44) / 32000;
     progress('Transcribing audio and extracting word timestamps with Deepgram…');
-    const { model, originalText, words: rawWords } = await transcribe(wav, duration, mode);
+    const { model, originalText, words: rawWords, warnings } = await transcribe(wav, duration, mode);
     let words = rawWords;
     let fallback = null;
     let textProvider = 'Deepgram';
@@ -289,7 +302,7 @@ async function run(req, progress) {
       }
     }
     if (DEBUG) console.table(words.map((w, i) => ({ index: i, original: rawWords[i].text, final: w.text, start: w.timestamp[0], end: w.timestamp[1] })));
-    return Response.json({ success: true, fallback, textProvider, message: 'Captions generated successfully.', words, text: words.map(w => w.text).join(' '), duration, model, timing: words.some(w => w.timingCorrected) ? 'deepgram-boundary-corrected' : 'deepgram-word-timestamps', uncertainWords: words.filter(w => w.uncertain).length, warn: 'Review transcription and synchronization before exporting.', ...(DEBUG ? { debug: { duration, originalText, rawWords, convertedWords: words, convertedText: words.map(w => w.text).join(' ') } } : {}) });
+    return Response.json({ success: true, warnings, fallback, textProvider, message: 'Captions generated successfully.', words, text: words.map(w => w.text).join(' '), duration, model, timing: words.some(w => w.timingCorrected) ? 'deepgram-boundary-corrected' : 'deepgram-word-timestamps', uncertainWords: words.filter(w => w.uncertain).length, warn: 'Review transcription and synchronization before exporting.', ...(DEBUG ? { debug: { duration, originalText, rawWords, convertedWords: words, convertedText: words.map(w => w.text).join(' ') } } : {}) });
   } catch (error) {
     if (error.safe) return Response.json({ error: error.message }, { status: error.status });
     const status = Number(error.status || error.code);
