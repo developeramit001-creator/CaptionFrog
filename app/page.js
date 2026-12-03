@@ -6,6 +6,7 @@ import { buildCaptions, capText, decodeAudio, encodeWav, toSRT } from '../lib/ca
 import { buildASS, ensureFonts, exportVideo, makeMeasure, outSize } from '../lib/export';
 import { addAfter, fmt, mergeNext, moveCap, removeCap, setText, setTimes, splitCap } from '../lib/editing';
 import { consumeHashKey, getKey } from '../lib/keystore';
+import ThemeToggle from '../components/ThemeToggle';
 import Timeline from '../components/Timeline';
 import KeyDialog from '../components/KeyDialog';
 import { DonateCard, DonateModal } from '../components/Donate';
@@ -75,6 +76,9 @@ export default function Page() {
   const redo = () => setHist((h) => (h.future.length ? { past: [...h.past, h.cur], cur: h.future[0], future: h.future.slice(1) } : h));
 
   const [st, setSt] = useState(STYLES[0]);
+  const [styleGroup, setStyleGroup] = useState('all');
+  const [styleSearch, setStyleSearch] = useState('');
+  const [sample, setSample] = useState('Make every word count');
   const [pos, setPos] = useState({ x: 50, y: 72 });
   const [scale, setScale] = useState(100);
   const [frameId, setFrameId] = useState('orig');
@@ -189,7 +193,7 @@ export default function Page() {
       if (!v?.videoWidth) throw new Error('Video is not ready.');
       const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
       const dev = captionLang === 'hi' || caps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
-      const fname = dev ? 'Hind' : st.font;
+      const fname = dev && !FONTS[st.font].dev ? 'Hind' : st.font;
       await ensureFonts([fname]);
       const ass = buildASS(caps, st, { ...pos, scale }, W, H, dev, makeMeasure());
       if (DEBUG) console.log('[CaptionForge] ASS', ass);
@@ -243,7 +247,7 @@ export default function Page() {
 
   const cur = caps[ci];
   const dev = captionLang === 'hi' || caps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
-  const fname = dev ? 'Hind' : st.font;
+  const fname = dev && !FONTS[st.font].dev ? 'Hind' : st.font;
   const F = FONTS[fname];
   const fs = vh * 0.06 * (scale / 100);
   const hl = st.c2.toLowerCase() !== st.c1.toLowerCase();
@@ -261,9 +265,10 @@ export default function Page() {
 
 
   const header = (
-    <header className="top">
+    <header className={"top" + (file ? " editor-top" : "")}>
       <span className="brand"><i className="logo" />CaptionForge</span>
-      <div className="row tight">
+      <div className="row tight top-actions">
+        <ThemeToggle />
         <button className="btn ghost sm" onClick={() => setKeyOpen(true)}>{hasKey ? '🔑 API key' : '🔑 Add API key'}</button>
         {file && <>
           <button className="btn ghost sm" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
@@ -288,15 +293,15 @@ export default function Page() {
       {header}
       <main className="hero">
         <span className="pill">Free · Hindi · English · Hinglish</span>
-        <h1>Captions that <em>stop the scroll</em>.</h1>
+        <h1>Make every word <em>worth watching.</em></h1>
         <p>Upload a video, get word-by-word animated subtitles, pick Shorts, Reels or YouTube frame, then export in full quality.</p>
         <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
           <input type="file" accept="video/*" hidden onChange={(e) => pick(e.target.files[0])} />
-          <b>Drop a video here</b><div className="mute">or tap to choose a file</div>
+          <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><span className="upload-cta">Choose video <span aria-hidden="true">↗</span></span>
         </label>
-        {!hasKey && <button className="link" onClick={() => setKeyOpen(true)}>Add your free Gemini API key to start →</button>}
-        <ul className="feats"><li>20+ premium styles</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
-        <DonateCard />
+        {!hasKey && <button className="link" onClick={() => setKeyOpen(true)}>Optional: connect your Gemini key →</button>}
+        <ul className="feats"><li>{STYLES.length} caption presets</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
+        <div className="hero-section-label">A little style goes a long way</div><div className="hero-samples" aria-label="Caption style examples"><span>MAKE IT <b>COUNT.</b></span><span>Tell your <b>story.</b></span><span>every <b>word</b> matters</span></div><DonateCard />
       </main>
       {dialogs}
     </>
@@ -315,15 +320,19 @@ export default function Page() {
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
             {cur && layout && layout.lines.length > 0 && (
               <div className={'cap' + (drag ? ' drag' : '')} onPointerDown={startMove}
-                style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: layout.width * displayScale, height: layout.height * displayScale,
+                style={{
+                  left: `${pos.x}%`, top: `${pos.y}%`, width: layout.width * displayScale, height: layout.height * displayScale,
                   fontFamily: `'${fname}', 'Hind', sans-serif`, fontSize: layout.px * displayScale, fontWeight: F.w, lineHeight: 1.15,
-                  color: st.c1, WebkitTextStroke: st.sw ? `${fs * st.sw}px ${st.stroke}` : 0, paintOrder: 'stroke fill' }}>
+                  color: st.c1, WebkitTextStroke: st.sw ? `${fs * st.sw}px ${st.stroke}` : 0, paintOrder: 'stroke fill'
+                }}>
                 <div style={{ position: 'absolute', inset: 0, opacity: motion.opacity, transform: `translateY(${motion.dy * vh}px) scale(${motion.scale})`, background: st.box || 'transparent', borderRadius: st.box ? fs * .3 : 0 }}>
                   {layout.lines.flatMap(line => line.words.map(item => {
                     const w = item.word, on = t >= w.s && t < w.e;
-                    return <span key={item.index} style={{ position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale}px)`, top: `calc(50% + ${line.y * displayScale}px)`,
+                    return <span key={item.index} style={{
+                      position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale}px)`, top: `calc(50% + ${line.y * displayScale}px)`,
                       transform: `translate(-50%, -50%) scale(${wordScale(st.anim, t - w.s, on)})`, color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? .6 : 1,
-                      textShadow: st.glow ? `0 0 ${fs * .25}px ${st.c2}, 0 0 ${fs * .5}px ${st.c2}` : 'none' }}>{item.text}</span>;
+                      textShadow: st.glow ? `0 0 ${fs * .25}px ${st.c2}, 0 0 ${fs * .5}px ${st.c2}` : 'none'
+                    }}>{item.text}</span>;
                   }))}
                 </div>
                 <span className="hdl" onPointerDown={startResize} />
@@ -357,7 +366,7 @@ export default function Page() {
               <div className="lbl">Caption language</div>
               <select value={lang} disabled={!!busy} onChange={(e) => setLang(e.target.value)}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
               <div className="lbl">Engine</div>
-              <div className="chip">Gemini 3.5 Transcribe</div>
+              <div className="chip">Deepgram · Gemini for Hinglish</div>
               <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Regenerate captions' : 'Generate captions'}</button>
               {caps.length > 0 && <p className="mute">Regenerating replaces your edits.</p>}
               {!hasKey && <p className="mute">No API key saved on this device. <button className="link" onClick={() => setKeyOpen(true)}>Add key</button></p>}
@@ -380,20 +389,24 @@ export default function Page() {
 
           {panel === 'style' && (
             <div className="pbody">
-              <div className="grid">
-                {STYLES.map((s) => (
-                  <button key={s.id} className={'sty' + (st.id === s.id ? ' on' : '')} onClick={() => setSt(s)} aria-label={s.name}
+              <div className="style-heading"><b>Caption studio</b><span className="mute">{STYLES.length} free looks</span></div>
+              <label className="lbl" htmlFor="style-sample">Try your own text</label><input id="style-sample" className="capin" value={sample} maxLength={60} onChange={e => setSample(e.target.value)} />
+              <input className="capin style-search" aria-label="Search styles" placeholder="Search style or font…" value={styleSearch} onChange={e => setStyleSearch(e.target.value)} />
+              <div className="style-filters">{[['all', 'All'], ['clean', 'Normal'], ['bold', 'Viral'], ['premium', 'Premium'], ['signature', 'Signature'], ['cinematic', 'Cinema'], ['animated', 'Animated'], ['hindi', 'Hindi']].map(([id, label]) => <button key={id} className={'tab' + (styleGroup === id ? ' on' : '')} onClick={() => setStyleGroup(id)}>{label}</button>)}</div>
+              <p className="preset-help">Hover or focus to preview motion. Select a look to apply it to your video.</p><div className="grid style-grid">
+                {STYLES.filter(s => (styleGroup === 'all' || s.group === styleGroup || (styleGroup === 'hindi' && FONTS[s.font].dev)) && `${s.name} ${s.font}`.toLowerCase().includes(styleSearch.toLowerCase())).map((s) => (
+                  <button key={s.id} className={'sty' + (st.id === s.id ? ' on' : '')} onClick={() => setSt(s)} aria-label={s.name} aria-pressed={st.id === s.id}
                     style={{
                       fontFamily: `'${s.font}', sans-serif`, fontWeight: FONTS[s.font].w, textTransform: s.upper ? 'uppercase' : 'none', fontSize: 17, color: s.c1,
-                      background: s.box || '#1b1b26', borderRadius: 12, WebkitTextStroke: s.sw ? `${s.sw * 12}px ${s.stroke}` : 0, paintOrder: 'stroke fill',
+                      background: 'var(--card)', borderRadius: 12, WebkitTextStroke: s.sw ? `${s.sw * 12}px ${s.stroke}` : 0, paintOrder: 'stroke fill',
                       textShadow: s.glow ? `0 0 8px ${s.c2}` : 'none'
                     }}>
-                    The <span style={{ color: s.c2, margin: '0 .25em' }}>quick</span> fox
+                    <span className="preset-stage"><span className={'preset-sample motion-' + s.anim} style={{ background: s.box || 'transparent', borderRadius: s.box ? 6 : 0, padding: s.box ? '4px 6px' : 0 }}>{(s.group === 'hindi' && sample === 'Make every word count' ? 'अपनी कहानी खुद लिखो' : sample.trim() || 'Make every word count').split(/\s+/).map((w, i) => <span key={i} className="sample-word" style={{ color: i === 1 ? s.c2 : s.c1, opacity: s.dim && i !== 1 ? .6 : 1 }}>{w}{' '}</span>)}</span></span><small className="preset-name">{s.name}</small><span className="preset-meta">{s.font} · {ANIMS.find(([id]) => id === s.anim)?.[1]}</span>
                   </button>
                 ))}
               </div>
-              <div className="lbl">Font</div>
-              <select value={st.font} onChange={(e) => upd('font', e.target.value)}>{Object.keys(FONTS).filter((f) => f !== 'Hind').map((f) => <option key={f}>{f}</option>)}</select>
+              <div className="lbl">Font {dev && <span>· Hindi uses a Devanagari-compatible font</span>}</div>
+              <select value={st.font} onChange={(e) => upd('font', e.target.value)}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select>
               <div className="lbl">Animation</div>
               <select value={st.anim} onChange={(e) => upd('anim', e.target.value)}>{ANIMS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
               <div className="lbl">Text size {scale}%</div>
@@ -412,7 +425,7 @@ export default function Page() {
                 {st.box && <input type="color" value={st.box} onChange={(e) => upd('box', e.target.value)} aria-label="Box colour" />}
               </div>
               <div className="chips">
-                <label className="chk"><input type="checkbox" checked={st.upper} onChange={(e) => upd('upper', e.target.checked)} />UPPERCASE</label>
+                <label className="chk">Text case <select value={st.textCase ?? (st.upper ? "upper" : "original")} onChange={e => upd("textCase", e.target.value)}><option value="original">Original</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></label>
                 <label className="chk"><input type="checkbox" checked={st.dim} onChange={(e) => upd('dim', e.target.checked)} />Dim other words</label>
                 <label className="chk"><input type="checkbox" checked={st.glow} onChange={(e) => upd('glow', e.target.checked)} />Glow</label>
                 <label className="chk"><input type="checkbox" checked={!!st.box} onChange={(e) => upd('box', e.target.checked ? '#111111' : null)} />Box</label>
