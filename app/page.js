@@ -76,6 +76,18 @@ export default function Page() {
   const redo = () => setHist((h) => (h.future.length ? { past: [...h.past, h.cur], cur: h.future[0], future: h.future.slice(1) } : h));
 
   const [st, setSt] = useState(STYLES[0]);
+  const [motionReplay, setMotionReplay] = useState(0);
+  const motionGallery = useRef(null);
+  const [motionVisible, setMotionVisible] = useState(false);
+  const [motionPaused, setMotionPaused] = useState(false);
+  useEffect(() => {
+    const node = motionGallery.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") { setMotionVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => setMotionVisible(entry.isIntersecting), { threshold: 0.05 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
   const [styleGroup, setStyleGroup] = useState('all');
   const [styleSearch, setStyleSearch] = useState('');
   const [sample, setSample] = useState('Make every word count');
@@ -331,7 +343,7 @@ export default function Page() {
                     return <span key={item.index} style={{
                       position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale}px)`, top: `calc(50% + ${line.y * displayScale}px)`,
                       transform: `translate(-50%, -50%) scale(${wordScale(st.anim, t - w.s, on)})`, color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? .6 : 1,
-                      textShadow: st.glow ? `0 0 ${fs * .25}px ${st.c2}, 0 0 ${fs * .5}px ${st.c2}` : 'none'
+                      textShadow: [st.shadow > 0 ? `0 ${fs * st.shadow}px ${fs * st.shadow * .6}px #0009` : '', st.glow && (st.glowStrength ?? 100) > 0 ? `0 0 ${fs * .5 * (st.glowStrength ?? 100) / 100}px ${st.c2}` : ''].filter(Boolean).join(', ') || 'none'
                     }}>{item.text}</span>;
                   }))}
                 </div>
@@ -393,8 +405,8 @@ export default function Page() {
               <label className="lbl" htmlFor="style-sample">Try your own text</label><input id="style-sample" className="capin" value={sample} maxLength={60} onChange={e => setSample(e.target.value)} />
               <input className="capin style-search" aria-label="Search styles" placeholder="Search style or font…" value={styleSearch} onChange={e => setStyleSearch(e.target.value)} />
               <div className="style-filters">{[['all', 'All'], ['clean', 'Normal'], ['bold', 'Viral'], ['premium', 'Premium'], ['signature', 'Signature'], ['cinematic', 'Cinema'], ['animated', 'Animated'], ['hindi', 'Hindi']].map(([id, label]) => <button key={id} className={'tab' + (styleGroup === id ? ' on' : '')} onClick={() => setStyleGroup(id)}>{label}</button>)}</div>
-              <p className="preset-help">Hover or focus to preview motion. Select a look to apply it to your video.</p><div className="grid style-grid">
-                {STYLES.filter(s => (styleGroup === 'all' || s.group === styleGroup || (styleGroup === 'hindi' && FONTS[s.font].dev)) && `${s.name} ${s.font}`.toLowerCase().includes(styleSearch.toLowerCase())).map((s) => (
+              <p className="preset-help">Tap a style to apply it; preview motion below. Select a look to apply it to your video.</p><div className="grid style-grid">
+                {STYLES.filter(s => (styleGroup === 'all' || s.group === styleGroup || (styleGroup === 'animated' && s.anim !== 'none') || (styleGroup === 'hindi' && FONTS[s.font].dev)) && `${s.name} ${s.font}`.toLowerCase().includes(styleSearch.toLowerCase())).map((s) => (
                   <button key={s.id} className={'sty' + (st.id === s.id ? ' on' : '')} onClick={() => setSt(s)} aria-label={s.name} aria-pressed={st.id === s.id}
                     style={{
                       fontFamily: `'${s.font}', sans-serif`, fontWeight: FONTS[s.font].w, textTransform: s.upper ? 'uppercase' : 'none', fontSize: 17, color: s.c1,
@@ -406,13 +418,23 @@ export default function Page() {
                 ))}
               </div>
               <div className="lbl">Font {dev && <span>· Hindi uses a Devanagari-compatible font</span>}</div>
-              <select value={st.font} onChange={(e) => upd('font', e.target.value)}>{Object.keys(FONTS).map((f) => <option key={f}>{f}</option>)}</select>
-              <div className="lbl">Animation</div>
-              <select value={st.anim} onChange={(e) => upd('anim', e.target.value)}>{ANIMS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+              <div className="font-picker" role="group" aria-label="Caption font">
+                {Object.entries(FONTS).map(([f, info]) => {
+                  const unavailable = dev && !info.dev;
+                  return <button type="button" key={f} disabled={unavailable} aria-pressed={fname === f} className={'font-choice ' + (fname === f ? 'on' : '')} onClick={() => upd('font', f)}>
+                    <span className="font-demo" style={{ fontFamily: `"${f}", sans-serif`, fontWeight: info.w }}>{info.dev && dev ? 'नमस्ते' : 'Aa 123'}</span>
+                    <small>{f}</small>{unavailable && <span className="font-note">Latin only</span>}
+                  </button>;
+                })}
+              </div>
+              <div className="gallery-heading"><div className="lbl">Animation</div><button type="button" className="gallery-pause" aria-pressed={motionPaused} onClick={() => setMotionPaused(v => !v)}>{motionPaused ? 'Play previews' : 'Pause previews'}</button></div>
+              <div ref={motionGallery} className={'motion-picker live-motion ' + (motionVisible && !motionPaused ? 'is-playing' : '')}>{ANIMS.map(([v, n]) => <button type="button" key={v} aria-pressed={st.anim === v} className={'motion-choice ' + (st.anim === v ? 'on' : '')} onClick={() => { upd('anim', v); setMotionReplay(k => k + 1); }}><span className={'motion-demo motion-' + v} key={st.anim === v ? motionReplay : 0}><span className="sample-word">{v === 'reveal' ? 'Go' : 'Aa'}</span>{v === 'reveal' && <span className="reveal-second"> now</span>}</span><small>{n}</small></button>)}</div>
               <div className="lbl">Text size {scale}%</div>
               <input type="range" min="30" max="250" value={scale} onChange={(e) => setScale(+e.target.value)} />
               <div className="lbl">Outline {Math.round(st.sw * 100)}%</div>
               <input type="range" min="0" max="30" value={Math.round(st.sw * 100)} onChange={(e) => upd('sw', +e.target.value / 100)} />
+              <label className="lbl" htmlFor="caption-shadow">Text shadow {Math.round((st.shadow ?? 0) * 100)}%</label><input id="caption-shadow" type="range" min="0" max="30" value={Math.round((st.shadow ?? 0) * 100)} onChange={e => upd('shadow', +e.target.value / 100)} />
+              <label className="lbl" htmlFor="caption-glow">Glow strength {st.glowStrength ?? 100}%</label><input id="caption-glow" type="range" min="0" max="100" value={st.glowStrength ?? 100} onChange={e => setSt(prev => ({ ...prev, glow: +e.target.value > 0, glowStrength: +e.target.value }))} />
               <div className="lbl">Position X / Y (%) — or drag the caption on the video</div>
               <div className="f"><input type="number" min="0" max="100" value={Math.round(pos.x)} onChange={(e) => setPos({ ...pos, x: +e.target.value })} />
                 <input type="number" min="0" max="100" value={Math.round(pos.y)} onChange={(e) => setPos({ ...pos, y: +e.target.value })} />
