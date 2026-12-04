@@ -134,7 +134,12 @@ export default function Page() {
   const [scale, setScale] = useState(100);
   const [frameId, setFrameId] = useState('orig');
   const [fit, setFit] = useState('blur');
-  const [quality, setQuality] = useState(1080);
+  const [quality, setQuality] = useState('original');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportResult, setExportResult] = useState(null);
+  const [exportError, setExportError] = useState('');
+  const exportLock = useRef(false);
+  const exportSignature = useMemo(() => JSON.stringify([caps, st, pos, scale, frameId, fit, quality, captionLang]), [caps, st, pos, scale, frameId, fit, quality, captionLang]);
 
   const [busy, setBusy] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -196,6 +201,7 @@ export default function Page() {
 
   const pick = (f) => {
     if (!f || busy) return;
+    setExportResult(null); setExportError('');
     setFile(f); setUrl(URL.createObjectURL(f)); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); setPanel('gen'); setPlaying(false);
   };
   const seek = (s) => { const v = vref.current; if (v) { v.currentTime = Math.max(0, s); setT(v.currentTime); } };
@@ -253,8 +259,11 @@ export default function Page() {
 
   // ---------------- export: the same fonts, size, position and animations as the preview ----------------
   async function exportMp4() {
-    if (!file || !caps.length || busy) return;
-    setErr(''); setProg(0); setExporting(true); setBusy('Loading video engine…');
+    if (!file || !caps.length || busy || exportLock.current) return;
+    if (exportResult?.file === file && exportResult.signature === exportSignature) { save(exportResult.blob, exportResult.name); return; }
+    exportLock.current = true;
+    vref.current?.pause(); bgRef.current?.pause();
+    setExportError(''); setErr(''); setProg(0); setExporting(true); setBusy('Loading video engine…');
     try {
       const v = vref.current;
       if (!v?.videoWidth) throw new Error('Video is not ready.');
@@ -265,12 +274,14 @@ export default function Page() {
       const ass = buildASS(caps, st, { ...pos, scale }, W, H, dev, makeMeasure());
       if (DEBUG) console.log('[CaptionForge] ASS', ass);
       setBusy('Rendering video… keep this tab open');
-      const blob = await exportVideo({ file, ass, fonts: [fname], frame: { W, H, fit, active: framed }, onProgress: setProg });
-      save(blob, file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}.mp4`);
-      setProg(1); setDonate(true);
+      const blob = await exportVideo({ file, ass, fonts: [fname], frame: { W, H, fit, active: framed }, onProgress: setProg, onStage: setBusy });
+      const name = file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}-${quality}.mp4`;
+      setExportResult({ file, signature: exportSignature, blob, name, W, H });
+      save(blob, name);
+      setProg(1);
     } catch (e) {
-      console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + friendlyError(e));
-    } finally { setBusy(''); setExporting(false); }
+      console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + friendlyError(e)); setExportError(friendlyError(e));
+    } finally { exportLock.current = false; setBusy(''); setExporting(false); }
   }
 
   // ---------------- caption editing ----------------
@@ -340,9 +351,9 @@ export default function Page() {
         {file && <>
           <button className="btn ghost sm header-desktop" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
           <button className="btn ghost sm header-desktop" onClick={redo} disabled={!hist.future.length} aria-label="Redo">↷</button>
-          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => { setFile(null); setUrl(''); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); }}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
+          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => { setExportResult(null); setExportOpen(false); setFile(null); setUrl(''); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); }}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
           <button className="btn ghost sm header-desktop" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
-          <button className="btn sm" disabled={!caps.length || !!busy} onClick={exportMp4}>Export</button>
+          <button className="btn sm" disabled={!caps.length || !!busy} onClick={() => { setExportError(''); setExportOpen(true); }}>Export</button>
         </>}
         <div className="header-menu-wrap" ref={headerMenuRef}>
           <button type="button" className="btn ghost sm header-menu-toggle" aria-label={headerMenu ? 'Close more options' : 'Open more options'} aria-expanded={headerMenu} aria-controls="header-more-options" onClick={() => setHeaderMenu(v => !v)}>
@@ -362,8 +373,29 @@ export default function Page() {
       </div>
     </header>
   );
+  const cachedExport = exportResult?.file === file && exportResult.signature === exportSignature ? exportResult : null;
+  const closeExport = () => { if (!exporting) setExportOpen(false); };
+  useEffect(() => {
+    if (!exportOpen || exporting) return;
+    const escape = e => { if (e.key === 'Escape') setExportOpen(false); };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [exportOpen, exporting]);
   const dialogs = (
     <>
+      {exportOpen && <div className="modal export-modal" onClick={closeExport}>
+        <div className="sheet export-sheet" role="dialog" aria-modal="true" aria-label="Export video" onClick={e => e.stopPropagation()}>
+          <button className="x" disabled={exporting} onClick={closeExport} aria-label="Close">×</button>
+          <h3>{exporting ? 'Exporting video' : cachedExport ? 'Video ready' : 'Export video'}</h3>
+          <div className="export-options">{['original', 720, 1080, 2160].map(q => {
+            const size = outSize(frame, q, dims.w, dims.h);
+            return <button type="button" key={q} disabled={exporting} aria-pressed={quality === q} className={'tab' + (quality === q ? ' on' : '')} onClick={() => { setQuality(q); setExportError(''); }}><strong>{q === 'original' ? 'Original' : q === 2160 ? '4K' : `${q}p`}</strong><small>{size.W} × {size.H}</small></button>;
+          })}</div>
+          <p className="mute">High quality MP4 · CRF 18 · original audio. Higher resolutions take longer.</p>
+          {exporting ? <div role="status" aria-live="polite"><p>{busy}</p><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div><p>{Math.min(99, Math.round(prog * 100))}% · Keep this tab open.</p><DonateCard title="Rendering… support while you wait ☕" /></div> : cachedExport ? <><p role="status">Video exported successfully. Download was requested. You can download it again without rendering.</p><p className="mute">{cachedExport.name} · {(cachedExport.blob.size / 1048576).toFixed(1)} MB</p><button className="btn wide" onClick={() => save(cachedExport.blob, cachedExport.name)}>Download again</button><button className="btn ghost wide" onClick={() => { setExportOpen(false); setDonate(true); }}>Done</button></> : <button className="btn wide" disabled={!!busy || !caps.length} onClick={exportMp4}>Export video</button>}
+          {exportError && <p role="alert" className="export-error">{exportError}</p>}
+        </div>
+      </div>}
       <KeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} onChange={setHasKey} />
       <DonateModal open={donate} onClose={() => setDonate(false)} />
     </>
@@ -546,9 +578,9 @@ export default function Page() {
               <div className="lbl">When the video does not fill the frame</div>
               <div className="chips">{FITS.map(([v, n]) => <button key={v} disabled={!framed} className={'tab' + (fit === v && framed ? ' on' : '')} onClick={() => setFit(v)}>{n}</button>)}</div>
               <div className="lbl">Quality</div>
-              <div className="chips">{[720, 1080].map((q) => <button key={q} disabled={!framed} className={'tab' + (quality === q && framed ? ' on' : '')} onClick={() => setQuality(q)}>{q}p</button>)}</div>
+              <div className="chips">{['original', 720, 1080, 2160].map((q) => <button key={q} className={'tab' + (quality === q ? ' on' : '')} onClick={() => setQuality(q)}>{q === 'original' ? 'Original' : q === 2160 ? '4K' : `${q}p`}</button>)}</div>
               <p className="mute">Output: {out.W}×{out.H} · MP4 · CRF 18 · original audio</p>
-              <button className="btn wide" disabled={!caps.length || !!busy} onClick={exportMp4}>Export video</button>
+              <button className="btn wide" disabled={!caps.length || !!busy} onClick={() => { setExportError(''); setExportOpen(true); }}>Export video</button>
               <DonateCard />
             </div>
           )}
