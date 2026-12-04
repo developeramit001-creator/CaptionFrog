@@ -106,7 +106,7 @@ async function transcribe(wav, duration, mode) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetch(`https://api.deepgram.com/v1/listen?${params}`, {
       method: 'POST', headers: { Authorization: `Token ${key}`, 'Content-Type': 'audio/wav' },
-      body: wav, signal: AbortSignal.timeout(60000),
+      body: wav, signal: AbortSignal.timeout(120000),
     });
     if (response.ok) { result = await response.json(); break; }
     if ([500, 502, 503, 504].includes(response.status) && attempt < 2) {

@@ -2554,3 +2554,10 @@ html[data-theme='dark'] .live-review,
   color: #dc2626;
   overflow-wrap: anywhere;
 }
+
+/* Local project controls: no changes to existing editor or export styles. */
+.local-projects { width:100%; max-width:720px; margin:24px auto; text-align:left; }
+.local-project { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid currentColor; }
+.local-project > div { flex:1 1 180px; min-width:0; overflow-wrap:anywhere; }
+.local-project small { display:block; opacity:.7; }
+.project-status { font-size:12px; padding:4px 12px; overflow-wrap:anywhere; text-align:center; }

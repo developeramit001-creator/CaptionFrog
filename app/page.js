@@ -5,14 +5,15 @@ import { STYLES, FONTS, ANIMS, FRAMES, FITS } from '../lib/styles';
 import { buildCaptions, capText, decodeAudio, encodeWav, toSRT } from '../lib/captions';
 import { buildASS, ensureFonts, exportVideo, makeMeasure, outSize } from '../lib/export';
 import { addAfter, fmt, mergeNext, moveCap, removeCap, setText, setTimes, splitCap } from '../lib/editing';
-import { consumeHashKey, getKey } from '../lib/keystore';
 import ThemeToggle from '../components/ThemeToggle';
 import Timeline from '../components/Timeline';
-import KeyDialog from '../components/KeyDialog';
 import { DonateCard, DonateModal } from '../components/Donate';
 
 const DEBUG = process.env.NODE_ENV !== 'production';
-const LANGS = [['hinglish', 'Hinglish (Roman)'], ['hi', 'हिंदी (Devanagari)'], ['en', 'English']];
+import { LANGS } from '../lib/languages';
+import { fingerprint, getLocal, putLocal, listProjects, deleteProject } from '../lib/project-db';
+import { toHinglishFull } from '../lib/translit';
+import { alignTranslation, phraseGroups } from '../lib/translation';
 const save = (blob, name) => {
   const a = document.createElement('a'); const u = URL.createObjectURL(blob);
   a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
@@ -97,8 +98,8 @@ function CapRow({ cap, i, active, issues = [], onSelect, onText, onTime, onSplit
 export default function Page() {
   const [file, setFile] = useState(null);
   const [url, setUrl] = useState('');
-  const [lang, setLang] = useState('hinglish');
-  const [captionLang, setCaptionLang] = useState('hinglish');
+  const [lang, setLang] = useState('original');
+  const [captionLang, setCaptionLang] = useState('original');
 
   // caption history (undo / redo)
   const [hist, setHist] = useState({ past: [], cur: [], future: [] });
@@ -155,8 +156,6 @@ export default function Page() {
   const [playing, setPlaying] = useState(false);
   const [panel, setPanel] = useState('gen');
   const [drag, setDrag] = useState(false);
-  const [keyOpen, setKeyOpen] = useState(false);
-  const [hasKey, setHasKey] = useState(false);
   const [donate, setDonate] = useState(false);
   const [headerMenu, setHeaderMenu] = useState(false);
   const headerMenuRef = useRef(null);
@@ -177,7 +176,6 @@ export default function Page() {
   const framed = !!frame.w;
   const ratio = framed ? frame.w / frame.h : dims.w / dims.h;
 
-  useEffect(() => { consumeHashKey(); setHasKey(!!getKey()); }, []);
   useEffect(() => {
     let id;
     const loop = () => {
@@ -199,31 +197,93 @@ export default function Page() {
   }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
-  const pick = (f) => {
-    if (!f || busy) return;
-    setExportResult(null); setExportError('');
-    setFile(f); setUrl(URL.createObjectURL(f)); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); setPanel('gen'); setPlaying(false);
+  const [projectId, setProjectId] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [storageNote, setStorageNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const operation = useRef(false);
+  const dirty = useRef(false);
+  const mediaSaved = useRef(false);
+  const saveQueue = useRef(Promise.resolve());
+  const memoryCache = useRef({});
+  const snapshot = useMemo(() => ({ id: projectId, name: file?.name, size: file?.size, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, reviewWarnings, dur, dims }), [projectId,file,hist,lang,captionLang,st,pos,scale,frameId,fit,quality,reviewWarnings,dur,dims]);
+  const refreshProjects = () => listProjects().then(setProjects).catch(() => setStorageNote('Local project storage is unavailable.'));
+  useEffect(() => { refreshProjects(); }, []);
+  const persist = (data) => {
+    if (!data.id) return Promise.resolve();
+    const task = saveQueue.current.catch(() => {}).then(() => putLocal('projects', data.id, {...data, updated:Date.now()}));
+    saveQueue.current = task;
+    return task;
+  };
+  useEffect(() => {
+    if (!projectId || !file) return;
+    let active = true; dirty.current = true; setSaving(true);
+    persist(snapshot).then(() => { if (active) {dirty.current=false;setSaving(false);if(mediaSaved.current) setStorageNote('');} }).catch(() => { if(active){setSaving(false);setStorageNote('Could not save locally. Keep this tab open or free browser storage.');} });
+    return () => {active=false;};
+  }, [snapshot,projectId,file]);
+  useEffect(() => {
+    const guard = e => { if (operation.current || exportLock.current || dirty.current || (file && !mediaSaved.current)) {e.preventDefault();e.returnValue='';} };
+    window.addEventListener('beforeunload',guard);
+    return () => window.removeEventListener('beforeunload',guard);
+  }, [file]);
+  const openProject = async (f,id,previous) => {
+    setExportResult(null); setExportError(''); setExportOpen(false); setFile(f); setUrl(URL.createObjectURL(f));
+    setProjectId(id); memoryCache.current={}; setLang(previous?.lang || 'original'); setCaptionLang(previous?.captionLang || 'original');
+    resetCaps([]); if(previous?.hist) setHist(previous.hist);
+    setSt(previous?.st || STYLES[0]); setPos(previous?.pos || {x:50,y:72}); setScale(previous?.scale || 100); setFrameId(previous?.frameId || 'orig'); setFit(previous?.fit || 'blur'); setQuality(previous?.quality || 'original');
+    setDur(previous?.dur || 0); setDims(previous?.dims || {w:9,h:16}); setReviewWarnings(previous?.reviewWarnings || []); setErr(''); setNote(''); setT(0); setProg(0); setPanel(previous?.hist?.cur?.length ? 'caps':'gen'); setPlaying(false); setSel(-1);
+  };
+  const pick = async (f) => {
+    if (!f || busy || operation.current || exportLock.current) return;
+    operation.current=true; setBusy('Checking saved projects…'); setStorageNote('');
+    try {
+      const id=await fingerprint(f); let previous=null; mediaSaved.current=false;
+      try { previous=await getLocal('projects',id); await putLocal('media',id,f); mediaSaved.current=true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
+      await openProject(f,id,previous);
+    } catch { mediaSaved.current=false; await openProject(f,null,null); setStorageNote('Video fingerprint unavailable. Duplicate detection is disabled for this session.'); }
+    finally {operation.current=false;setBusy('');}
+  };
+  const resume = async id => {
+    if(operation.current || busy) return;
+    operation.current=true;setBusy('Opening project…');
+    try { const [p,f]=await Promise.all([getLocal('projects',id),getLocal('media',id)]); if(!p || !f) throw new Error('Saved video missing. Upload the original video again.'); mediaSaved.current=true; await openProject(f,id,p); }
+    catch(e){setStorageNote(friendlyError(e));} finally{operation.current=false;setBusy('');}
+  };
+  const leaveProject = async () => {
+    if(busy || operation.current || exportLock.current) return;
+    operation.current=true;setBusy('Saving project…');
+    try { if(projectId && mediaSaved.current) await persist(snapshot); else if(!window.confirm('This project cannot be saved locally. Leave anyway?')) return; }
+    catch { if(!window.confirm('Project could not be saved. Leave anyway?')) return; }
+    finally {operation.current=false;setBusy('');}
+    dirty.current=false;setProjectId(null);setExportResult(null);setExportOpen(false);setFile(null);setUrl('');resetCaps([]);setReviewWarnings([]);setErr('');setNote('');setT(0);setProg(0);setHeaderMenu(false);refreshProjects();
   };
   const seek = (s) => { const v = vref.current; if (v) { v.currentTime = Math.max(0, s); setT(v.currentTime); } };
   const toggle = () => { const v = vref.current; if (!v) return; if (v.paused) v.play(); else v.pause(); };
 
-  // ---------------- caption generation (Gemini logic unchanged; only the key header is new) ----------------
+  // ---------------- caption generation (Gemini logic unchanged; server-managed key) ----------------
   async function generate() {
-    if (!file || busy) return;
+    if (!file || busy || operation.current || exportLock.current) return;
+    if (caps.length && !window.confirm('Replace current caption edits with the selected language?')) return;
+    operation.current=true; setBusy('Checking caption cache…');
     setErr(''); setNote(''); setProg(0);
     try {
+      let cache = memoryCache.current;
+      if(projectId) { try {cache = {...((await getLocal('cache',projectId)) || {}), ...cache};} catch {} }
+      const storeCache = async () => {memoryCache.current=cache;if(projectId) try {await putLocal('cache',projectId,cache);} catch {setStorageNote('Caption cache could not be saved.');} };
+      let j=cache.original;
+      let duration=j?.duration;
+      if (!j) {
       setBusy('Reading audio…');
       const audio = await decodeAudio(file);
-      const duration = Math.min(audio.length / 16000, Number.isFinite(vref.current?.duration) ? vref.current.duration : Infinity);
+      duration = Math.min(audio.length / 16000, Number.isFinite(vref.current?.duration) ? vref.current.duration : Infinity);
       setBusy('Uploading audio to Deepgram…');
       const fd = new FormData();
       const wav = encodeWav(audio);
       if (DEBUG) console.log('[Gemini audio]', { videoDuration: vref.current?.duration, audioDuration: audio.length / 16000, samples: audio.length, wavBytes: wav.size });
       fd.append('file', wav, 'audio.wav');
-      fd.append('mode', lang);
-      const key = getKey();
-      const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: { 'x-caption-stream': '1', ...(key ? { 'x-gemini-key': key } : {}) } });
-      let j, status = r.status;
+      fd.append('mode', 'original');
+      const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: { 'x-caption-stream': '1' } });
+      let status = r.status;
       if (r.headers.get('content-type')?.includes('application/x-ndjson') && r.body) {
         const reader = r.body.getReader(), decoder = new TextDecoder();
         let pending = '';
@@ -245,21 +305,40 @@ export default function Page() {
       if (!j || status >= 400 || !j.success) {
         throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
       }
-      if (DEBUG) { console.log('[Gemini] Original and converted output', j.debug); console.table(j.words); }
+      j={...j,duration}; delete j.debug; cache.original=j; await storeCache();
+      }
+      const original=j;
+      let appliedLang=lang;
+      if(lang !== 'original' && original.sourceLanguage !== lang) {
+        try {
+          if(cache[lang]) j=cache[lang];
+          else {
+            setBusy('Converting caption language…');
+            const groups=phraseGroups(original.words);
+            const payload=lang==='hinglish'?{target:lang,words:original.words}:{target:lang,segments:groups.map(g=>g.map(w=>w.text).join(' '))};
+            const response=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+            const result=await response.json(); if(!response.ok) throw new Error(result.error || 'Translation failed.');
+            const words=lang==='hinglish'?result.words:alignTranslation(groups,result.texts);
+            j={...original,words,warn:lang==='hinglish'?original.warn:'Translated word timings are estimated. Review synchronization before export.'};
+            cache[lang]=j;await storeCache();
+          }
+        } catch(e) { j=original; if(lang==='hinglish'){j={...original,words:original.words.map(w=>{const text=toHinglishFull(w.text);return {...w,text:text && !/\s/.test(text)?text:w.text,uncertain:true};}),fallback:{message:'Gemini failed. Local Hinglish conversion used; review spelling.',reason:friendlyError(e)}};} else {appliedLang='original';j={...j,fallback:{message:'Language conversion failed. Original captions restored.',reason:friendlyError(e)}};} }
+      }
+
       const warnings = [...(j.warnings || [])];
-      const nextCaps = buildCaptions(j.words, lang, duration, warnings);
+      const nextCaps = buildCaptions(j.words, appliedLang, duration, warnings);
       if (!nextCaps.length) throw new Error('No valid word timestamps returned.');
       setNote([j.fallback?.message || 'Captions generated successfully.', j.fallback?.reason, j.timing === 'deepgram-boundary-corrected' ? 'Overlapping provider timestamps were shortened to the next word boundary; review flagged words.' : '', j.warn].filter(Boolean).join(' '));
-      setReviewWarnings(warnings); resetCaps(nextCaps); setCaptionLang(lang); setPanel('caps'); setProg(1);
+      setReviewWarnings(warnings); resetCaps(nextCaps); setCaptionLang(appliedLang); setPanel('caps'); setProg(1);
       seek(0);
     } catch (e) {
       setErr(friendlyError(e));
-    } finally { setBusy(''); }
+    } finally { operation.current=false; setBusy(''); }
   }
 
   // ---------------- export: the same fonts, size, position and animations as the preview ----------------
   async function exportMp4() {
-    if (!file || !caps.length || busy || exportLock.current) return;
+    if (!file || !caps.length || busy || operation.current || exportLock.current) return;
     if (exportResult?.file === file && exportResult.signature === exportSignature) { save(exportResult.blob, exportResult.name); return; }
     exportLock.current = true;
     vref.current?.pause(); bgRef.current?.pause();
@@ -347,21 +426,19 @@ export default function Page() {
       <span className="brand"><i className="logo" />CaptionForge</span>
       <div className="row tight top-actions">
         <ThemeToggle />
-        <button className="btn ghost sm header-desktop" onClick={() => setKeyOpen(true)}>{hasKey ? '🔑 API key' : '🔑 Add API key'}</button>
         {file && <>
           <button className="btn ghost sm header-desktop" onClick={undo} disabled={!hist.past.length} aria-label="Undo">↶</button>
           <button className="btn ghost sm header-desktop" onClick={redo} disabled={!hist.future.length} aria-label="Redo">↷</button>
-          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => { setExportResult(null); setExportOpen(false); setFile(null); setUrl(''); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); }}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
+          <button className="btn ghost sm header-new" disabled={!!busy} onClick={leaveProject}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
           <button className="btn ghost sm header-desktop" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
           <button className="btn sm" disabled={!caps.length || !!busy} onClick={() => { setExportError(''); setExportOpen(true); }}>Export</button>
         </>}
-        <div className="header-menu-wrap" ref={headerMenuRef}>
+        {file && <div className="header-menu-wrap" ref={headerMenuRef}>
           <button type="button" className="btn ghost sm header-menu-toggle" aria-label={headerMenu ? 'Close more options' : 'Open more options'} aria-expanded={headerMenu} aria-controls="header-more-options" onClick={() => setHeaderMenu(v => !v)}>
             <HeaderIcon name={headerMenu ? 'close' : 'menu'} />
           </button>
           {headerMenu && <div className="header-menu" id="header-more-options">
             <div className="header-menu-title">More options</div>
-            <button type="button" onClick={() => { setHeaderMenu(false); setKeyOpen(true); }}><HeaderIcon name="key" />{hasKey ? 'API key settings' : 'Add API key'}</button>
             {file && <>
               <button type="button" disabled={!hist.past.length} onClick={() => { undo(); setHeaderMenu(false); }}><HeaderIcon name="undo" />Undo</button>
               <button type="button" disabled={!hist.future.length} onClick={() => { redo(); setHeaderMenu(false); }}><HeaderIcon name="redo" />Redo</button>
@@ -369,7 +446,7 @@ export default function Page() {
               <button type="button" disabled={!caps.length || !!busy} onClick={() => { save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt'); setHeaderMenu(false); }}><HeaderIcon name="download" />Download SRT</button>
             </>}
           </div>}
-        </div>
+        </div>}
       </div>
     </header>
   );
@@ -396,7 +473,6 @@ export default function Page() {
           {exportError && <p role="alert" className="export-error">{exportError}</p>}
         </div>
       </div>}
-      <KeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} onChange={setHasKey} />
       <DonateModal open={donate} onClose={() => setDonate(false)} />
     </>
   );
@@ -406,15 +482,15 @@ export default function Page() {
     <>
       {header}
       <main className="hero">
-        <span className="pill">Free · Hindi · English · Hinglish</span>
+        <span className="pill">Free · Original · Hinglish · Multilingual</span>
+        {busy && <p role="status">{busy}</p>}{storageNote && <p role="alert">{storageNote}</p>}
         <h1>Make every word <em>worth watching.</em></h1>
         <p>Upload a video, get word-by-word animated subtitles, pick Shorts, Reels or YouTube frame, then export in full quality.</p>
         <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
           <input type="file" accept="video/*" hidden onChange={(e) => pick(e.target.files[0])} />
           <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><span className="upload-cta">Choose video <span aria-hidden="true">↗</span></span>
         </label>
-        {!hasKey && <button className="link" onClick={() => setKeyOpen(true)}>Optional: connect your Gemini key →</button>}
-        <ul className="feats"><li>{STYLES.length} caption presets</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
+        <section className="local-projects"><h2>My Projects</h2><p className="mute">Saved on this device. Clearing browser data may remove projects.</p>{!projects.length && <p>No saved projects yet.</p>}{[...projects].sort((a,b)=>b.updated-a.updated).map(p=><div className="local-project" key={p.id}><div><strong>{p.name}</strong><small>{(p.size/1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small></div><button className="btn sm" disabled={!!busy} onClick={()=>resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy} onClick={async()=>{if(window.confirm('Delete this local project and its caption cache?'))try{await deleteProject(p.id);refreshProjects();}catch{setStorageNote('Could not delete project.');}}}>Delete</button></div>)}</section><ul className="feats"><li>{STYLES.length} caption presets</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
         <div className="hero-section-label">A little style goes a long way</div><div className="hero-samples" aria-label="Caption style examples"><span>MAKE IT <b>COUNT.</b></span><span>Tell your <b>story.</b></span><span>every <b>word</b> matters</span></div><DonateCard />
       </main>
       {dialogs}
@@ -483,13 +559,12 @@ export default function Page() {
 
           {panel === 'gen' && (
             <div className="pbody">
-              <div className="lbl">Caption language</div>
+              <div className="project-status" role="status">{storageNote || (saving ? "Saving project…" : projectId ? "Local project · auto-save enabled" : "Session only · not saved")}</div><div className="lbl">Caption language</div>
               <select value={lang} disabled={!!busy} onChange={(e) => setLang(e.target.value)}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
               <div className="lbl">Engine</div>
-              <div className="chip">Deepgram · Gemini for Hinglish</div>
-              <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Regenerate captions' : 'Generate captions'}</button>
-              {caps.length > 0 && <p className="mute">Regenerating replaces your edits.</p>}
-              {!hasKey && <p className="mute">No API key saved on this device. <button className="link" onClick={() => setKeyOpen(true)}>Add key</button></p>}
+              <div className="chip">Deepgram · Gemini for Hinglish · Azure for translation</div>
+              <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Apply caption language' : 'Generate captions'}</button>
+              {caps.length > 0 && <p className="mute">Applying a language replaces current edits. Saved transcription is reused when available.</p>}
             </div>
           )}
 
