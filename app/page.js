@@ -311,7 +311,8 @@ export default function Page() {
       let appliedLang=lang;
       if(lang !== 'original' && original.sourceLanguage !== lang) {
         try {
-          if(cache[lang]) j=cache[lang];
+          const cacheKey=lang==='hinglish'?lang:`${lang}:alignment-v2`;
+          if(cache[cacheKey]) j=cache[cacheKey];
           else {
             setBusy('Converting caption language…');
             const groups=phraseGroups(original.words);
@@ -320,7 +321,7 @@ export default function Page() {
             const result=await response.json(); if(!response.ok) throw new Error(result.error || 'Translation failed.');
             const words=lang==='hinglish'?result.words:alignTranslation(groups,result.texts);
             j={...original,words,warn:lang==='hinglish'?original.warn:'Translated word timings are estimated. Review synchronization before export.'};
-            cache[lang]=j;await storeCache();
+            cache[cacheKey]=j;await storeCache();
           }
         } catch(e) { j=original; if(lang==='hinglish'){j={...original,words:original.words.map(w=>{const text=toHinglishFull(w.text);return {...w,text:text && !/\s/.test(text)?text:w.text,uncertain:true};}),fallback:{message:'Gemini failed. Local Hinglish conversion used; review spelling.',reason:friendlyError(e)}};} else {appliedLang='original';j={...j,fallback:{message:'Language conversion failed. Original captions restored.',reason:friendlyError(e)}};} }
       }
