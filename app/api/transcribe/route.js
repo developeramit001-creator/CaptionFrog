@@ -272,7 +272,7 @@ async function run(req, progress) {
     const form = await req.formData();
     const file = form.get('file');
     const mode = form.get('mode') || 'hinglish';
-    if (!['hi', 'en', 'hinglish'].includes(mode)) fail('Invalid caption language.', 400);
+    if (!['original', 'hi', 'en', 'hinglish'].includes(mode)) fail('Invalid caption language.', 400);
     if (!file || typeof file === 'string' || file.size <= 44) fail('Audio file is required.', 400);
     const wav = Buffer.from(await file.arrayBuffer());
     if (wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE' || wav.toString('ascii', 36, 40) !== 'data' || wav.readUInt16LE(20) !== 1 || wav.readUInt16LE(22) !== 1 || wav.readUInt32LE(24) !== 16000 || wav.readUInt16LE(34) !== 16 || wav.readUInt32LE(40) !== wav.length - 44 || (wav.length - 44) % 2 !== 0) fail('Expected 16 kHz mono PCM WAV audio.', 400);
