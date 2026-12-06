@@ -28,7 +28,7 @@ const friendlyError = e => {
 const norm = (s) => s.split(/\s+/).filter(Boolean).join(' ');
 
 function HeaderIcon({ name }) {
-  const paths = { expand: 'M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7', minimize: 'M14 10h7M14 10V3M14 10l7-7M10 14H3M10 14v7M10 14l-7 7', eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z', eyeOff: 'M3 3l18 18M10.6 5.1C17 4 22 12 22 12a18 18 0 0 1-3 4M6 6C3 8 2 12 2 12s4 7 10 7c1.5 0 3-.4 4-1', menu: 'M4 6h16M4 12h16M4 18h16', close: 'm6 6 12 12M18 6 6 18', key: 'M15 3a6 6 0 0 0-5.7 7.9L3 17v4h4v-3h3v-3l2.1-2.3A6 6 0 1 0 15 3Z M16 8h.01', undo: 'm9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12', redo: 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12', rotate: 'M20 7v5h-5M20 12a8 8 0 1 0-2 6', fullscreen: 'M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5', play: 'm8 5 12 7-12 7Z', pause: 'M9 5v14M15 5v14', download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4' };
+  const paths = { video: 'M3 5h13v14H3zM16 10l5-3v10l-5-3M7 12h5M9.5 9.5v5', feedback: 'M3 4h18v13H8l-5 4zM7 8h10M7 12h7', folder: 'M3 6h7l2 3h9v11H3z', alert: 'M12 3 2 20h20zM12 9v5M12 17h.01', expand: 'M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7', minimize: 'M14 10h7M14 10V3M14 10l7-7M10 14H3M10 14v7M10 14l-7 7', eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z', eyeOff: 'M3 3l18 18M10.6 5.1C17 4 22 12 22 12a18 18 0 0 1-3 4M6 6C3 8 2 12 2 12s4 7 10 7c1.5 0 3-.4 4-1', menu: 'M4 6h16M4 12h16M4 18h16', close: 'm6 6 12 12M18 6 6 18', key: 'M15 3a6 6 0 0 0-5.7 7.9L3 17v4h4v-3h3v-3l2.1-2.3A6 6 0 1 0 15 3Z M16 8h.01', undo: 'm9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12', redo: 'm15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12', rotate: 'M20 7v5h-5M20 12a8 8 0 1 0-2 6', fullscreen: 'M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5', play: 'm8 5 12 7-12 7Z', pause: 'M9 5v14M15 5v14', download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4' };
   return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
@@ -98,7 +98,7 @@ function CapRow({ cap, i, active, issues = [], onSelect, onPlay, clipPlaying, on
       {cap.words.some(w => w.uncertain) && <div className="review-label"><strong className="review-heading"><span aria-hidden="true">⚠</span> Original transcription warning</strong><div>Review these words: {cap.words.filter(w => w.uncertain).map(w => w.t).join(' · ')}</div></div>}
       <textarea className="capin" rows={2} value={txt} onFocus={() => onSelect(i)}
         onChange={(e) => { setTxt(e.target.value); onText(i, e.target.value); }} />
-      <div className="crow-act"><details className="caption-more"><summary aria-label="More caption actions">⋯</summary><div className="caption-more-menu">
+      <div className="crow-act"><div className="cf-row-history"><button type="button" className="ib" disabled={!canUndo} onClick={onUndo} title="Undo this caption" aria-label="Undo this caption"><HeaderIcon name="undo" /></button><button type="button" className="ib" disabled={!canRedo} onClick={onRedo} title="Redo this caption" aria-label="Redo this caption"><HeaderIcon name="redo" /></button></div><details className="caption-more"><summary aria-label="More caption actions">⋯</summary><div className="caption-more-menu">
         <button className="ib" onClick={() => onSplit(i)} disabled={cap.words.length < 2}>Split</button>
         <button className="ib" onClick={() => onMerge(i)} disabled={isLast}>Merge ↓</button>
         <button className="ib" onClick={() => onAdd(i)}>+ Add</button>
@@ -110,6 +110,11 @@ function CapRow({ cap, i, active, issues = [], onSelect, onPlay, clipPlaying, on
 
 export default function Page() {
   const [file, setFile] = useState(null);
+  const [homeView, setHomeView] = useState(true);
+  const [importName, setImportName] = useState('');
+  const newInput = useRef(null);
+  const hasSession = useRef(false);
+  const editorVisible = !!file && !homeView;
   const [url, setUrl] = useState('');
   const [lang, setLang] = useState('original');
   const [captionLang, setCaptionLang] = useState('original');
@@ -120,10 +125,23 @@ export default function Page() {
   const st = hist.style;
   const capsRef = useRef(caps); capsRef.current = caps;
   const last = useRef({ g: '', t: 0 });
-  const commit = (next, g = '') => {
+  const commit = (next, g = '', rowIndex = -1) => {
     const now = Date.now(); const merge = g && last.current.g === g && now - last.current.t < 1500;
     last.current = { g, t: now };
-    setHist(h => ({ ...h, past: merge ? h.past : [...h.past.slice(-49), h.cur], pastStyles: merge ? h.pastStyles : [...h.pastStyles.slice(-49), h.style], cur: next, future: [], futureStyles: [] }));
+    setHist(h => {
+      if (next === h.cur || (rowIndex >= 0 && JSON.stringify(next[rowIndex]) === JSON.stringify(h.cur[rowIndex]))) return h;
+      const rows = {};
+      if (rowIndex >= 0) {
+        Object.assign(rows, h.rows || {});
+        const r = rows[rowIndex] || { past: [], future: [] };
+        rows[rowIndex] = { past: merge && r.past.length ? r.past : [...r.past.slice(-29), h.cur[rowIndex]], future: [] };
+      } else {
+        // Preserve histories only for untouched caption objects after structural edits.
+        const indices = new Map(h.cur.map((c, i) => [c, i]));
+        next.forEach((c, i) => { const old = indices.get(c); if (old !== undefined && h.rows?.[old]) rows[i] = h.rows[old]; });
+      }
+      return { ...h, rows, past: merge ? h.past : [...h.past.slice(-49), h.cur], pastStyles: merge ? h.pastStyles : [...h.pastStyles.slice(-49), h.style], cur: next, future: [], futureStyles: [] };
+    });
   };
   const setSt = (value) => {
     last.current = { g: '', t: 0 };
@@ -133,9 +151,27 @@ export default function Page() {
       return { ...h, past: [...h.past.slice(-49), h.cur], pastStyles: [...h.pastStyles.slice(-49), h.style], style: next, future: [], futureStyles: [] };
     });
   };
-  const resetCaps = c => { last.current = { g: '', t: 0 }; setHist(h => ({ ...h, past: [], cur: c, future: [], pastStyles: [], futureStyles: [] })); };
-  const undo = () => { last.current = { g: '', t: 0 }; setHist(h => h.past.length ? { ...h, past: h.past.slice(0, -1), pastStyles: h.pastStyles.slice(0, -1), cur: h.past.at(-1), style: h.pastStyles.at(-1), future: [h.cur, ...h.future], futureStyles: [h.style, ...h.futureStyles] } : h); };
-  const redo = () => { last.current = { g: '', t: 0 }; setHist(h => h.future.length ? { ...h, past: [...h.past, h.cur], pastStyles: [...h.pastStyles, h.style], cur: h.future[0], style: h.futureStyles[0], future: h.future.slice(1), futureStyles: h.futureStyles.slice(1) } : h); };
+  const resetCaps = c => { last.current = { g: '', t: 0 }; setHist(h => ({ ...h, past: [], cur: c, future: [], pastStyles: [], futureStyles: [], rows: {} })); };
+  const undo = () => { last.current = { g: '', t: 0 }; setHist(h => h.past.length ? { ...h, rows: {}, past: h.past.slice(0, -1), pastStyles: h.pastStyles.slice(0, -1), cur: h.past.at(-1), style: h.pastStyles.at(-1), future: [h.cur, ...h.future], futureStyles: [h.style, ...h.futureStyles] } : h); };
+  const redo = () => { last.current = { g: '', t: 0 }; setHist(h => h.future.length ? { ...h, rows: {}, past: [...h.past, h.cur], pastStyles: [...h.pastStyles, h.style], cur: h.future[0], style: h.futureStyles[0], future: h.future.slice(1), futureStyles: h.futureStyles.slice(1) } : h); };
+
+  const rowStep = (i, forward) => {
+    last.current = { g: '', t: 0 };
+    setHist(h => {
+      const r = h.rows?.[i], current = h.cur[i];
+      const target = forward ? r?.future[0] : r?.past.at(-1);
+      if (!target || !current) return h;
+      // Do not restore a timing range that now overlaps another caption.
+      if ((i > 0 && target.start < h.cur[i - 1].end - 1e-7) || (i + 1 < h.cur.length && target.end > h.cur[i + 1].start + 1e-7)) return h;
+      const next = h.cur.map((c, j) => j === i ? target : c);
+      const row = forward ? { past: [...r.past.slice(-29), current], future: r.future.slice(1) } : { past: r.past.slice(0, -1), future: [current, ...r.future].slice(0, 30) };
+      return { ...h, rows: { ...h.rows, [i]: row }, cur: next, past: [...h.past.slice(-49), h.cur], pastStyles: [...h.pastStyles.slice(-49), h.style], future: [], futureStyles: [] };
+    });
+  };
+  const rowAvailable = (i, forward) => {
+    const r = hist.rows?.[i], target = forward ? r?.future[0] : r?.past.at(-1);
+    return !!target && (i === 0 || target.start >= caps[i - 1].end - 1e-7) && (i === caps.length - 1 || target.end <= caps[i + 1].start + 1e-7);
+  };
 
   const [motionReplay, setMotionReplay] = useState(0);
   const motionGallery = useRef(null);
@@ -348,6 +384,34 @@ export default function Page() {
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
   }, [file]);
+  // Keep the editor session in memory when navigating home; no reload or data reset.
+  const showEditor = () => {
+    hasSession.current = true;
+    if (window.location.hash !== '#editor') window.history.pushState(null, '', '#editor');
+    setHomeView(false); window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    if (window.location.hash === '#editor') window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
+  useEffect(() => {
+    const navigate = () => {
+      if (window.location.hash === '#editor' && hasSession.current) { setHomeView(false); window.scrollTo(0, 0); return; }
+      if (operation.current || exportLock.current) {
+        if (hasSession.current && !homeView) window.history.pushState(null, '', '#editor');
+        return;
+      }
+      vref.current?.pause(); bgRef.current?.pause(); setPlaying(false); setFullPreview(false); setExportOpen(false); setHeaderMenu(false);
+      setHomeView(true); refreshProjects(); window.scrollTo(0, 0);
+    };
+    window.addEventListener('popstate', navigate);
+    return () => window.removeEventListener('popstate', navigate);
+  }, [homeView]);
+  const saveBeforeSwitch = async () => {
+    if (!file) return true;
+    try { if (projectId && mediaSaved.current) { await persist(snapshot); return true; } }
+    catch { /* Ask before replacing a project that could not be saved. */ }
+    return window.confirm('This project could not be saved locally. Replace it anyway?');
+  };
   const openProject = async (f, id, previous) => {
     setSavedExport(null); setExportResult(null); setExportError(''); setExportOpen(false); setFile(f); setUrl(URL.createObjectURL(f));
     setProjectId(id); memoryCache.current = {}; setLang(previous?.lang || 'original'); setCaptionLang(previous?.captionLang || 'original');
@@ -356,31 +420,31 @@ export default function Page() {
     const style = previous?.st || STYLES[0];
     setHist({ ...old, style, pastStyles: old.pastStyles?.length === old.past.length ? old.pastStyles : old.past.map(() => style), futureStyles: old.futureStyles?.length === old.future.length ? old.futureStyles : old.future.map(() => style) });
     setPos(previous?.pos || { x: 50, y: 72 }); setScale(previous?.scale || 100); setFrameId(previous?.frameId || 'orig'); setFit(previous?.fit || 'blur'); setQuality(previous?.quality || 'original');
-    setDur(previous?.dur || 0); setDims(previous?.dims || { w: 9, h: 16 }); setReviewWarnings(previous?.reviewWarnings || []); setErr(''); setNote(''); setT(0); setProg(0); setPanel(previous?.hist?.cur?.length ? 'caps' : 'gen'); setPlaying(false); setSel(-1);
+    setDur(previous?.dur || 0); setDims(previous?.dims || { w: 9, h: 16 }); setReviewWarnings(previous?.reviewWarnings || []); setErr(''); setNote(''); setT(0); setProg(0); setPanel(previous?.hist?.cur?.length ? 'caps' : 'gen'); setPlaying(false); setSel(-1); showEditor();
   };
   const pick = async (f) => {
     if (!f || busy || operation.current || exportLock.current) return;
-    operation.current = true; setBusy('Checking saved projects…'); setStorageNote('');
+    operation.current = true; setImportName(f.name); setBusy('Preparing video…'); setStorageNote('');
     try {
+      if (!await saveBeforeSwitch()) return;
+      setBusy('Checking video fingerprint…');
       const id = await fingerprint(f); let previous = null; mediaSaved.current = false;
-      try { previous = await getLocal('projects', id); await putLocal('media', id, f); mediaSaved.current = true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
+      try { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await putLocal('media', id, f); mediaSaved.current = true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
       await openProject(f, id, previous);
     } catch { mediaSaved.current = false; await openProject(f, null, null); setStorageNote('Video fingerprint unavailable. Duplicate detection is disabled for this session.'); }
-    finally { operation.current = false; setBusy(''); }
+    finally { operation.current = false; setBusy(''); setImportName(''); }
   };
   const resume = async id => {
-    if (operation.current || busy) return;
-    operation.current = true; setBusy('Opening project…');
-    try { const [p, f] = await Promise.all([getLocal('projects', id), getLocal('media', id)]); if (!p || !f) throw new Error('Saved video missing. Upload the original video again.'); mediaSaved.current = true; await openProject(f, id, p); }
-    catch (e) { setStorageNote(friendlyError(e)); } finally { operation.current = false; setBusy(''); }
+    if (operation.current || busy || exportLock.current) return;
+    if (file && id === projectId) { showEditor(); return; }
+    operation.current = true; setImportName('Saved project'); setBusy('Opening project…');
+    try { if (!await saveBeforeSwitch()) return; const [p, f] = await Promise.all([getLocal('projects', id), getLocal('media', id)]); if (!p || !f) throw new Error('Saved video missing. Upload the original video again.'); mediaSaved.current = true; await openProject(f, id, p); }
+    catch (e) { setStorageNote(friendlyError(e)); } finally { operation.current = false; setBusy(''); setImportName(''); }
   };
-  const leaveProject = async () => {
+  const leaveProject = () => {
     if (busy || operation.current || exportLock.current) return;
-    operation.current = true; setBusy('Saving project…');
-    try { if (projectId && mediaSaved.current) await persist(snapshot); else if (!window.confirm('This project cannot be saved locally. Leave anyway?')) return; }
-    catch { if (!window.confirm('Project could not be saved. Leave anyway?')) return; }
-    finally { operation.current = false; setBusy(''); }
-    dirty.current = false; setProjectId(null); setExportResult(null); setExportOpen(false); setFile(null); setUrl(''); resetCaps([]); setReviewWarnings([]); setErr(''); setNote(''); setT(0); setProg(0); setHeaderMenu(false); refreshProjects();
+    if (window.location.hash === '#editor') window.history.back();
+    else { vref.current?.pause(); setHomeView(true); setHeaderMenu(false); refreshProjects(); }
   };
   const seek = (s) => { segmentEnd.current = null; setClipIndex(null); const v = vref.current; if (v) { v.currentTime = Math.max(0, Math.min(Number.isFinite(v.duration) ? v.duration : Infinity, s)); setT(v.currentTime); } };
   const toggle = () => { segmentEnd.current = null; setClipIndex(null); const v = vref.current; if (!v) return; if (v.paused) v.play().catch(e => setErr(friendlyError(e))); else v.pause(); };
@@ -506,8 +570,8 @@ export default function Page() {
   const [sel, setSel] = useState(-1);
   const selectCap = (i) => { setSel(i); if (capsRef.current[i]) seek(capsRef.current[i].start); };
   const playCap = i => { const c = capsRef.current[i], v = vref.current; if (!c || !v || c.end <= c.start) return; if (clipIndex === i && !v.paused) { v.pause(); return; } setSel(i); seek(c.start); setClipIndex(i); segmentEnd.current = Math.min(c.end, Number.isFinite(v.duration) ? v.duration : c.end); v.play().catch(e => { segmentEnd.current = null; setClipIndex(null); setErr(friendlyError(e)); }); };
-  const onText = (i, v) => commit(capsRef.current.map((c, j) => (j === i ? setText(c, v) : c)), 't' + i);
-  const onTime = (i, s, e) => commit(setTimes(capsRef.current, i, s, e, dur || Infinity), 'time' + i);
+  const onText = (i, v) => commit(capsRef.current.map((c, j) => (j === i ? setText(c, v) : c)), 't' + i, i);
+  const onTime = (i, s, e) => commit(setTimes(capsRef.current, i, s, e, dur || Infinity), 'time' + i, i);
   const onSplit = (i) => commit(splitCap(capsRef.current, i));
   const onMerge = (i) => commit(mergeNext(capsRef.current, i));
   const onDel = (i) => { commit(removeCap(capsRef.current, i)); setSel(-1); };
@@ -522,7 +586,7 @@ export default function Page() {
     if (tlBase.current.g !== g) tlBase.current = { g, s: c.start, e: c.end }; // values at the start of this drag
     const b = tlBase.current;
     const next = mode === 'm' ? moveCap(capsRef.current, i, b.s + d, D) : mode === 'l' ? setTimes(capsRef.current, i, b.s + d, b.e, D) : setTimes(capsRef.current, i, b.s, b.e + d, D);
-    commit(next, g);
+    commit(next, g, i);
   };
 
   // ---------------- drag / resize the caption on the video ----------------
@@ -561,36 +625,38 @@ export default function Page() {
 
 
   const header = (
-    <header className={"top" + (file ? " editor-top" : "")}>
-      <span className="brand"><i className="logo" />CaptionForge</span>
-      {file && <div className="nav-preview-controls"><select className="nav-frame" aria-label="Video frame" title="Video frame" value={frameId} onChange={e => setFrameId(e.target.value)}>{FRAMES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><button className="btn ghost sm" title={largePreview ? "Compact preview" : "Large preview"} aria-label={largePreview ? "Compact preview" : "Large preview"} aria-pressed={largePreview} onClick={() => setLargePreview(v => !v)}><HeaderIcon name={largePreview ? "minimize" : "expand"} /></button><button className="btn ghost sm mobile-preview-toggle" title={previewHidden ? "Show video" : "Hide video"} aria-label={previewHidden ? "Show video" : "Hide video"} aria-expanded={!previewHidden} onClick={() => setPreviewHidden(v => !v)}><HeaderIcon name={previewHidden ? "eye" : "eyeOff"} /></button></div>}
+    <header className={"top" + (editorVisible ? " editor-top" : "")}>
+      <span className="brand"><i className="logo" />CaptionFrog</span>
+      {editorVisible && <div className="nav-preview-controls"><select className="nav-frame" aria-label="Video frame" title="Video frame" value={frameId} onChange={e => setFrameId(e.target.value)}>{FRAMES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><button className="btn ghost sm" title={largePreview ? "Compact preview" : "Large preview"} aria-label={largePreview ? "Compact preview" : "Large preview"} aria-pressed={largePreview} onClick={() => setLargePreview(v => !v)}><HeaderIcon name={largePreview ? "minimize" : "expand"} /></button><button className="btn ghost sm mobile-preview-toggle" title={previewHidden ? "Show video" : "Hide video"} aria-label={previewHidden ? "Show video" : "Hide video"} aria-expanded={!previewHidden} onClick={() => setPreviewHidden(v => !v)}><HeaderIcon name={previewHidden ? "eye" : "eyeOff"} /></button></div>}
       <div className="row tight top-actions">
         <ThemeToggle /><button className="btn ghost sm feedback-trigger" onClick={() => { setFeedbackStatus(''); setFeedbackOpen(true); }}>Feedback</button>
-        {file && <>
+        {editorVisible && <>
 
 
-          <button className="btn ghost sm header-new" disabled={!!busy} onClick={leaveProject}><span className="header-new-full">New video</span><span className="header-new-short">New</span></button>
+          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => newInput.current?.click()}>+ New video</button>
           <button className="btn ghost sm header-desktop" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
           <button className="btn sm" disabled={!caps.length || (!!busy && !exporting)} onClick={() => { if (!exporting) setExportError(''); setExportOpen(true); }}>Export</button>
         </>}
-        {file && <div className="header-menu-wrap" ref={headerMenuRef}>
+        {editorVisible && <div className="header-menu-wrap" ref={headerMenuRef}>
           <button type="button" className="btn ghost sm header-menu-toggle" aria-label={headerMenu ? 'Close more options' : 'Open more options'} aria-expanded={headerMenu} aria-controls="header-more-options" onClick={() => setHeaderMenu(v => !v)}>
             <HeaderIcon name={headerMenu ? 'close' : 'menu'} />
           </button>
           {headerMenu && <div className="header-menu" id="header-more-options">
-            <div className="header-menu-title">More options</div><div className="menu-theme"><span>Appearance</span><ThemeToggle /></div><button type="button" disabled={!!busy} onClick={leaveProject}>New video</button>
-            {file && <>
-              <button type="button" onClick={() => { setFeedbackOpen(true); setHeaderMenu(false); }}>Feedback</button><button type="button" disabled={!!busy} onClick={() => { setPanel('projects'); refreshProjects(); setHeaderMenu(false); }}>My Projects</button><button type="button" disabled={!hist.past.length} onClick={() => { undo(); setHeaderMenu(false); }}><HeaderIcon name="undo" />Undo</button>
+            <div className="header-menu-title">More options</div><div className="menu-theme"><ThemeToggle showLabel /></div><button type="button" disabled={!!busy} onClick={() => newInput.current?.click()}><HeaderIcon name="video" />New video</button>
+            {editorVisible && <>
+              <button type="button" onClick={() => { setFeedbackOpen(true); setHeaderMenu(false); }}><HeaderIcon name="feedback" />Feedback</button><button type="button" disabled={!!busy} onClick={() => { setPanel('projects'); refreshProjects(); setHeaderMenu(false); }}><HeaderIcon name="folder" />My Projects</button><button type="button" disabled={!hist.past.length} onClick={() => { undo(); setHeaderMenu(false); }}><HeaderIcon name="undo" />Undo</button>
               <button type="button" disabled={!hist.future.length} onClick={() => { redo(); setHeaderMenu(false); }}><HeaderIcon name="redo" />Redo</button>
-              {note && <button type="button" onClick={() => { setNoteOpen(true); setHeaderMenu(false); }}>Last caption message</button>}
-              {err && <button type="button" onClick={() => { setErrorOpen(true); setHeaderMenu(false); }}>Last error</button>}
-              {reviewWarnings.length > 0 && <button type="button" onClick={() => { setWarningOpen(true); setHeaderMenu(false); }}>Timing review ({reviewWarnings.length})</button>}
+              {note && <button type="button" onClick={() => { setNoteOpen(true); setHeaderMenu(false); }}><HeaderIcon name="feedback" />Last caption message</button>}
+              {err && <button type="button" onClick={() => { setErrorOpen(true); setHeaderMenu(false); }}><HeaderIcon name="alert" />Last error</button>}
+              {reviewWarnings.length > 0 && <button type="button" onClick={() => { setWarningOpen(true); setHeaderMenu(false); }}><HeaderIcon name="alert" />Timing review ({reviewWarnings.length})</button>}
               <div className="header-menu-divider" />
               <button type="button" disabled={!caps.length || !!busy} onClick={() => { save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt'); setHeaderMenu(false); }}><HeaderIcon name="download" />Download SRT</button>
             </>}
           </div>}
         </div>}
       </div>
+      {editorVisible && <div className="cf-editor-nav"><button type="button" className="cf-back" disabled={!!busy} onClick={leaveProject}>← Home</button><div className="cf-mobile-global" role="group" aria-label="Project history"><button type="button" className="ib" disabled={!hist.past.length} onClick={undo} title="Undo project edit" aria-label="Undo project edit"><HeaderIcon name="undo" /></button><button type="button" className="ib" disabled={!hist.future.length} onClick={redo} title="Redo project edit" aria-label="Redo project edit"><HeaderIcon name="redo" /></button></div><span className="cf-current-file" title={file?.name}>{file?.name}</span><button type="button" className="cf-new" disabled={!!busy} onClick={() => newInput.current?.click()}>+ New video</button></div>}
+      <input ref={newInput} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; pick(f); }} />
     </header>
   );
   const cachedExport = exportResult && exportResult.file === file && exportResult.signature === exportSignature ? exportResult : null;
@@ -623,20 +689,35 @@ export default function Page() {
   );
 
   // ---------------- landing ----------------
-  if (!file) return (
+  if (!editorVisible) return (
     <>
       {header}
-      <main className="hero">
-        <span className="pill">Free · Original · Hinglish · Multilingual</span>
-        {busy && <p role="status">{busy}</p>}{storageNote && <p role="alert">{storageNote}</p>}
-        <h1>Make every word <em>worth watching.</em></h1>
-        <p>Upload a video, get word-by-word animated subtitles, pick Shorts, Reels or YouTube frame, then export in full quality.</p>
-        <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
-          <input type="file" accept="video/*" hidden onChange={(e) => pick(e.target.files[0])} />
-          <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><span className="upload-cta">Choose video <span aria-hidden="true">↗</span></span>
-        </label>
-        <section className="local-projects"><h2>My Projects</h2><p className="mute">Saved on this device. Clearing browser data may remove projects.</p>{!projects.length && <p>No saved projects yet.</p>}{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy} onClick={async () => { if (window.confirm('Delete this local project and its caption cache?')) try { await deleteProject(p.id); refreshProjects(); } catch { setStorageNote('Could not delete project.'); } }}>Delete</button></div>)}</section><ul className="feats"><li>{STYLES.length} caption presets</li><li>Edit text and timing</li><li>9:16 · 1:1 · 4:5 · 16:9</li><li>Same look in export</li></ul>
-        <section className="feature-section"><h2>Everything you need to caption your videos</h2><p className="mute">Free editor · optional donations</p><div className="feature-grid">{[['Automatic captions', 'Generate word-by-word subtitles.'], ['Multilingual', 'Original, Hinglish and translated captions.'], ['Caption studio', `${STYLES.length} styles, fonts and animations.`], ['Flexible frames', 'Shorts, Reels, square and landscape.'], ['Local projects', 'Resume saved edits on this device.'], ['Export', 'MP4 video and SRT subtitles.']].map(([title, desc]) => <article key={title}><strong>{title}</strong><p>{desc}</p></article>)}</div></section><div className="hero-section-label">A little style goes a long way</div><div className="hero-samples" aria-label="Caption style examples"><span>MAKE IT <b>COUNT.</b></span><span>Tell your <b>story.</b></span><span>every <b>word</b> matters</span></div><DonateCard />
+      {importName && <div className="cf-import-overlay" role="status" aria-live="polite"><div className="cf-import-card"><span className="cf-spinner" aria-hidden="true" /><h2>Preparing your video</h2><p className="cf-import-name">{importName}</p><div className="cf-loading-track"><i /></div><p>{busy || 'Opening editor…'}</p><small>Please wait. Your video is being prepared locally.</small></div></div>}
+      <main className="hero cf-home">
+        <section className="cf-intro">
+          <div className="cf-copy">
+            <span className="cf-kicker">✦ THE FREE CAPTION STUDIO</span>
+            <h1>Make every word <em>worth watching.</em></h1>
+            <p>Turn speech into expressive, editable captions. Create once, export for Reels, Shorts and more.</p>
+            <div className="cf-tags"><span>Hindi + Hinglish</span><span>Word-level motion</span><span>Free editor</span></div>
+            {busy && <p role="status">{busy}</p>}{storageNote && <p role="alert">{storageNote}</p>}
+            <label className="drop" aria-busy={!!importName} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
+              <input type="file" accept="video/*" hidden disabled={!!busy} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; pick(f); }} />
+              <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><span className="upload-cta">+ Upload a video <span aria-hidden="true">↗</span></span>
+            </label>
+            {file && <button className="btn ghost cf-resume" disabled={!!busy} onClick={showEditor}>Continue current edit →</button>}
+          </div>
+          <div className="cf-showcase" aria-label="Illustrative animated caption examples">
+            <div className="cf-showcase-top"><span>CAPTION STUDIO</span><span>● LIVE STYLE DEMO</span></div>
+            <div className="cf-demo-frame"><div className="cf-orbit" /><div className="cf-demo-phone"><span className="cf-demo-rec">● PREVIEW</span><div className="cf-demo-copy"><span className="cf-demo-line">Your story.</span><strong>YOUR STYLE.</strong><span className="cf-demo-sub">Every word matters.</span></div><span className="cf-frame-label">9:16 · SHORTS / REELS</span></div><div className="cf-float cf-float-a">✦ <b>Word pop</b><small>Motion style</small></div><div className="cf-float cf-float-b"><b>अपनी कहानी</b><small>Hindi captions</small></div><div className="cf-float cf-float-c"><b>Make it yours.</b><small>Custom typography</small></div></div>
+            <div className="cf-demo-track">{[22, 38, 18, 48, 32, 56, 24, 40, 18, 52, 34, 24, 44, 18, 32, 48, 24, 36].map((h, i) => <i key={i} style={{ height: h }} />)}</div>
+            <div className="cf-showcase-bottom"><span>Word-by-word captions</span><span>STYLE PREVIEW</span></div>
+          </div>
+        </section>
+        <div className="cf-stats"><div><strong>{STYLES.length}</strong><span>Caption presets</span></div><div><strong>{Object.keys(FONTS).length}</strong><span>Fonts</span></div><div><strong>{ANIMS.length - 1}</strong><span>Motion effects</span></div><div><strong>4</strong><span>Social aspect ratios</span></div></div>
+        <section className="local-projects"><div className="cf-section-head"><div><span className="cf-kicker">YOUR WORKSPACE</span><h2>My Projects</h2></div><span className="cf-count">{projects.length} saved</span></div><p className="mute">Saved on this device. Clearing browser data may remove projects.</p>{!projects.length && <div className="cf-empty"><span aria-hidden="true">▱</span><strong>Your next great video starts here.</strong><p>Choose a video above to create your first project.</p></div>}<div className="cf-project-grid">{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy || p.id === projectId} title={p.id === projectId ? "Current editing session" : "Delete project"} onClick={async () => { if (window.confirm('Delete this local project and its caption cache?')) try { await deleteProject(p.id); refreshProjects(); } catch { setStorageNote('Could not delete project.'); } }}>Delete</button></div>)}</div></section>
+        <section className="cf-benefits"><span className="cf-kicker">MORE THAN AUTO CAPTIONS</span><h2>Why create with CaptionFrog?</h2><p>Go beyond basic subtitles with a dedicated caption editing workspace.</p><div className="cf-benefit-grid">{[['01', 'Make every word yours', 'Edit individual words, timing, colours, outlines and motion.'], ['02', 'Speak your audience’s language', 'Generate original, Hinglish and translated captions.'], ['03', 'Create once, share anywhere', 'Export MP4 or SRT and choose a frame for your platform.'], ['04', 'Pick up where you left off', 'Resume locally saved projects on the same browser and device.'], ['05', 'Find your signature look', 'Choose from expressive typography and animated presets.'], ['06', 'Free to create', 'Use the free editor and optionally support its development.']].map(([n, t, d]) => <article key={n}><div className="cf-benefit-icon" aria-hidden="true">{["✦", "文", "↗", "▣", "Aa", "♡"][Number(n) - 1]}</div><span className="cf-benefit-number">{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></section>
+        <DonateCard />
       </main>
       {dialogs}
     </>
@@ -646,6 +727,7 @@ export default function Page() {
   return (
     <>
       {header}
+      {importName && <div className="cf-import-overlay" role="status" aria-live="polite"><div className="cf-import-card"><span className="cf-spinner" aria-hidden="true" /><h2>Preparing your video</h2><p className="cf-import-name">{importName}</p><div className="cf-loading-track"><i /></div><p>{busy || 'Opening editor…'}</p><small>Please wait. Your video is being prepared locally.</small></div></div>}
       <div className={"app" + (largePreview ? " preview-expanded" : "") + (previewHidden ? " preview-hidden" : "")}>
         <section className="stagecol">
 
@@ -688,7 +770,7 @@ export default function Page() {
               </div>
             </div>
           </div>
-          {caps.length > 0 && <><Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} /></>}
+          {caps.length > 0 && <><div className="cf-timeline-head"><strong>Caption timeline</strong><div className="timeline-history"><button type="button" className="btn ghost sm" disabled={!hist.past.length} onClick={undo} aria-label="Undo project edit"><HeaderIcon name="undo" /> Undo</button><button type="button" className="btn ghost sm" disabled={!hist.future.length} onClick={redo} aria-label="Redo project edit"><HeaderIcon name="redo" /> Redo</button></div></div><Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} /></>}
 
           {busy && (
             <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button><DonateCard title="Rendering… support while you wait ☕" /></>}</div>
@@ -728,7 +810,7 @@ export default function Page() {
                   {liveIssues.some(items => items.length) && <div className="live-review review-summary" role="status"><strong className="review-heading"><span aria-hidden="true">⚠</span> {liveIssues.filter(items => items.length).length} captions need timing review</strong><div>Check the highlighted captions below. Edit their times to resolve the warnings.</div></div>}
                   {caps.map((c, i) => (
                     <CapRow key={i} cap={c} i={i} issues={liveIssues[i]} active={i === ci || i === sel} isLast={i === caps.length - 1}
-                      clipPlaying={playing && clipIndex === i} onSelect={selectCap} onPlay={playCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} />
+                      clipPlaying={playing && clipIndex === i} onSelect={selectCap} onPlay={playCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} onUndo={() => rowStep(i, false)} onRedo={() => rowStep(i, true)} canUndo={rowAvailable(i, false)} canRedo={rowAvailable(i, true)} />
                   ))}
                 </>
               ) : <p className="mute">Generate captions first, then edit them here.</p>}
