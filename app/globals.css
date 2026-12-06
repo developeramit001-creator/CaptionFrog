@@ -4890,3 +4890,56 @@ html[data-theme='dark'] .live-review,
     display: none !important;
   }
 }
+
+/* Compact editor spacing; append after existing globals.css. */
+.app .cf-timeline-head > strong {
+  display: none;
+}
+.app .cf-timeline-head {
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .app .cf-timeline-head {
+    display: none;
+  }
+  .app .stagecol {
+    min-width: 0;
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .app .panel {
+    min-width: 0;
+  }
+  .app .pbody {
+    padding: 6px 10px 20px;
+    min-width: 0;
+  }
+  .app .tabs {
+    padding: 3px 10px;
+    gap: 3px;
+  }
+  .app .crow {
+    min-width: 0;
+    padding: 8px;
+    margin-bottom: 6px;
+  }
+  .app .crow .capin {
+    margin-bottom: 4px;
+  }
+  .app .stagecol > .tl {
+    margin-top: 0;
+    max-width: 100%;
+  }
+  .top.editor-top {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 901px) {
+  .app .cf-timeline-head {
+    padding: 0;
+  }
+  .app .stagecol,
+  .app .panel {
+    min-width: 0;
+  }
+}
