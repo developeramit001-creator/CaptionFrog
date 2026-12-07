@@ -11,7 +11,8 @@ import { DonateCard, DonateModal } from '../components/Donate';
 
 const DEBUG = process.env.NODE_ENV !== 'production';
 import { LANGS } from '../lib/languages';
-import { fingerprint, getLocal, putLocal, listProjects, deleteProject } from '../lib/project-db';
+import { directTranscribe } from '../lib/direct-transcribe';
+import { fingerprint, getLocal, putLocal, listProjects, deleteProject, saveRecentMedia } from '../lib/project-db';
 import { toHinglishFull } from '../lib/translit';
 import { alignTranslation, phraseGroups } from '../lib/translation';
 const save = (blob, name) => {
@@ -368,7 +369,7 @@ export default function Page() {
   const refreshProjects = () => listProjects().then(setProjects).catch(() => setStorageNote('Local project storage is unavailable.'));
   useEffect(() => { refreshProjects(); }, []);
   const persist = (data) => {
-    if (!data.id) return Promise.resolve();
+    if (!data.id || !mediaSaved.current) return Promise.resolve();
     const task = saveQueue.current.catch(() => { }).then(() => putLocal('projects', data.id, { ...data, updated: Date.now() }));
     saveQueue.current = task;
     return task;
@@ -429,7 +430,7 @@ export default function Page() {
       if (!await saveBeforeSwitch()) return;
       setBusy('Checking video fingerprint…');
       const id = await fingerprint(f); let previous = null; mediaSaved.current = false;
-      try { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await putLocal('media', id, f); mediaSaved.current = true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
+      try { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await saveRecentMedia(id, f); mediaSaved.current = true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
       await openProject(f, id, previous);
     } catch { mediaSaved.current = false; await openProject(f, null, null); setStorageNote('Video fingerprint unavailable. Duplicate detection is disabled for this session.'); }
     finally { operation.current = false; setBusy(''); setImportName(''); }
@@ -471,28 +472,32 @@ export default function Page() {
         if (DEBUG) console.log('[Gemini audio]', { videoDuration: vref.current?.duration, audioDuration: audio.length / 16000, samples: audio.length, wavBytes: wav.size });
         fd.append('file', wav, 'audio.wav');
         fd.append('mode', 'original');
-        const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: { 'x-caption-stream': '1' } });
-        let status = r.status;
-        if (r.headers.get('content-type')?.includes('application/x-ndjson') && r.body) {
-          const reader = r.body.getReader(), decoder = new TextDecoder();
-          let pending = '';
-          const consume = line => {
-            if (!line.trim()) return;
-            const event = JSON.parse(line);
-            if (event.type === 'progress') setBusy(event.message);
-            if (event.type === 'result') { j = event.data; status = event.status; }
-          };
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              pending += decoder.decode(value, { stream: !done });
-              const lines = pending.split('\n'); pending = lines.pop(); lines.forEach(consume);
-              if (done) { consume(pending); break; }
-            }
-          } finally { reader.releaseLock(); }
-        } else j = await r.json().catch(() => ({}));
-        if (!j || status >= 400 || !j.success) {
-          throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
+        if (wav.size > 3_000_000) {
+          j = await directTranscribe(wav, duration);
+        } else {
+          const r = await fetch('/api/transcribe', { method: 'POST', body: fd, headers: { 'x-caption-stream': '1' } });
+          let status = r.status;
+          if (r.headers.get('content-type')?.includes('application/x-ndjson') && r.body) {
+            const reader = r.body.getReader(), decoder = new TextDecoder();
+            let pending = '';
+            const consume = line => {
+              if (!line.trim()) return;
+              const event = JSON.parse(line);
+              if (event.type === 'progress') setBusy(event.message);
+              if (event.type === 'result') { j = event.data; status = event.status; }
+            };
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                pending += decoder.decode(value, { stream: !done });
+                const lines = pending.split('\n'); pending = lines.pop(); lines.forEach(consume);
+                if (done) { consume(pending); break; }
+              }
+            } finally { reader.releaseLock(); }
+          } else j = await r.json().catch(() => ({}));
+          if (!j || status >= 400 || !j.success) {
+            throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
+          }
         }
         j = { ...j, duration }; delete j.debug; cache.original = j; await storeCache();
       }
@@ -553,7 +558,7 @@ export default function Page() {
       const name = file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}-${quality}.mp4`;
       setExportResult({ file, signature: exportSignature, blob, name, W, H });
       const result = { blob, name, signature: exportSignature };
-      if (projectId) {
+      if (projectId && mediaSaved.current) {
         try { await putLocal('cache', projectId + ':export', result); setSavedExport(result); }
         catch { setStorageNote('Export ready, but browser storage is full or unavailable. Download it before leaving.'); }
       }
@@ -715,7 +720,7 @@ export default function Page() {
           </div>
         </section>
         <div className="cf-stats"><div><strong>{STYLES.length}</strong><span>Caption presets</span></div><div><strong>{Object.keys(FONTS).length}</strong><span>Fonts</span></div><div><strong>{ANIMS.length - 1}</strong><span>Motion effects</span></div><div><strong>4</strong><span>Social aspect ratios</span></div></div>
-        <section className="local-projects"><div className="cf-section-head"><div><span className="cf-kicker">YOUR WORKSPACE</span><h2>My Projects</h2></div><span className="cf-count">{projects.length} saved</span></div><p className="mute">Saved on this device. Clearing browser data may remove projects.</p>{!projects.length && <div className="cf-empty"><span aria-hidden="true">▱</span><strong>Your next great video starts here.</strong><p>Choose a video above to create your first project.</p></div>}<div className="cf-project-grid">{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy || p.id === projectId} title={p.id === projectId ? "Current editing session" : "Delete project"} onClick={async () => { if (window.confirm('Delete this local project and its caption cache?')) try { await deleteProject(p.id); refreshProjects(); } catch { setStorageNote('Could not delete project.'); } }}>Delete</button></div>)}</div></section>
+        <section className="local-projects"><div className="cf-section-head"><div><span className="cf-kicker">YOUR WORKSPACE</span><h2>My Projects</h2></div><span className="cf-count">{projects.length} saved</span></div><p className="mute">Up to 5 recent projects are saved on this device. Older videos and exports are removed automatically; caption cache is retained. Large videos may remain session-only.</p>{!projects.length && <div className="cf-empty"><span aria-hidden="true">▱</span><strong>Your next great video starts here.</strong><p>Choose a video above to create your first project.</p></div>}<div className="cf-project-grid">{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy || p.id === projectId} title={p.id === projectId ? "Current editing session" : "Delete project"} onClick={async () => { if (window.confirm('Delete this local project and its caption cache?')) try { await deleteProject(p.id); refreshProjects(); } catch { setStorageNote('Could not delete project.'); } }}>Delete</button></div>)}</div></section>
         <section className="cf-benefits"><span className="cf-kicker">MORE THAN AUTO CAPTIONS</span><h2>Why create with CaptionFrog?</h2><p>Go beyond basic subtitles with a dedicated caption editing workspace.</p><div className="cf-benefit-grid">{[['01', 'Make every word yours', 'Edit individual words, timing, colours, outlines and motion.'], ['02', 'Speak your audience’s language', 'Generate original, Hinglish and translated captions.'], ['03', 'Create once, share anywhere', 'Export MP4 or SRT and choose a frame for your platform.'], ['04', 'Pick up where you left off', 'Resume locally saved projects on the same browser and device.'], ['05', 'Find your signature look', 'Choose from expressive typography and animated presets.'], ['06', 'Free to create', 'Use the free editor and optionally support its development.']].map(([n, t, d]) => <article key={n}><div className="cf-benefit-icon" aria-hidden="true">{["✦", "文", "↗", "▣", "Aa", "♡"][Number(n) - 1]}</div><span className="cf-benefit-number">{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></section>
         <DonateCard />
       </main>
