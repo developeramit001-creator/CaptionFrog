@@ -12,7 +12,7 @@ import { DonateCard, DonateModal } from '../components/Donate';
 const DEBUG = process.env.NODE_ENV !== 'production';
 import { LANGS } from '../lib/languages';
 import { directTranscribe } from '../lib/direct-transcribe';
-import { fingerprint, getLocal, putLocal, listProjects, deleteProject, saveRecentMedia } from '../lib/project-db';
+import { fingerprint, getLocal, putLocal, listProjects, deleteProject, saveRecentMedia, pruneRecent } from '../lib/project-db';
 import { toHinglishFull } from '../lib/translit';
 import { alignTranslation, phraseGroups } from '../lib/translation';
 const save = (blob, name) => {
@@ -114,6 +114,7 @@ export default function Page() {
   const [homeView, setHomeView] = useState(true);
   const [importName, setImportName] = useState('');
   const newInput = useRef(null);
+  const [uploadHelp, setUploadHelp] = useState('');
   const hasSession = useRef(false);
   const editorVisible = !!file && !homeView;
   const [url, setUrl] = useState('');
@@ -366,11 +367,11 @@ export default function Page() {
   const saveQueue = useRef(Promise.resolve());
   const memoryCache = useRef({});
   const snapshot = useMemo(() => ({ id: projectId, name: file?.name, size: file?.size, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, reviewWarnings, dur, dims }), [projectId, file, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, reviewWarnings, dur, dims]);
-  const refreshProjects = () => listProjects().then(setProjects).catch(() => setStorageNote('Local project storage is unavailable.'));
+  const refreshProjects = () => saveQueue.current.catch(() => {}).then(() => listProjects()).then(setProjects).catch(() => setStorageNote('Local project storage is unavailable.'));
   useEffect(() => { refreshProjects(); }, []);
   const persist = (data) => {
     if (!data.id || !mediaSaved.current) return Promise.resolve();
-    const task = saveQueue.current.catch(() => { }).then(() => putLocal('projects', data.id, { ...data, updated: Date.now() }));
+    const task = saveQueue.current.catch(() => { }).then(async () => { await putLocal('projects', data.id, { ...data, updated: Date.now() }); await pruneRecent(data.id); });
     saveQueue.current = task;
     return task;
   };
@@ -422,6 +423,30 @@ export default function Page() {
     setHist({ ...old, style, pastStyles: old.pastStyles?.length === old.past.length ? old.pastStyles : old.past.map(() => style), futureStyles: old.futureStyles?.length === old.future.length ? old.futureStyles : old.future.map(() => style) });
     setPos(previous?.pos || { x: 50, y: 72 }); setScale(previous?.scale || 100); setFrameId(previous?.frameId || 'orig'); setFit(previous?.fit || 'blur'); setQuality(previous?.quality || 'original');
     setDur(previous?.dur || 0); setDims(previous?.dims || { w: 9, h: 16 }); setReviewWarnings(previous?.reviewWarnings || []); setErr(''); setNote(''); setT(0); setProg(0); setPanel(previous?.hist?.cur?.length ? 'caps' : 'gen'); setPlaying(false); setSel(-1); showEditor();
+  };
+  // File pickers are user-gesture based; browsers do not expose a gallery permission request API.
+  const browseVideo = () => {
+    if (busy || operation.current || exportLock.current) return;
+    try {
+      const input = newInput.current;
+      if (!input) throw new Error('File picker unavailable');
+      input.value = '';
+      input.click();
+    } catch {
+      setUploadHelp('The file picker could not open. Check your browser permissions and try again.');
+    }
+  };
+  const selectVideo = async (f) => {
+    if (!f || busy || operation.current || exportLock.current) return;
+    try {
+      // Read only one byte to detect inaccessible files before replacing the current project.
+      await f.slice(0, 1).arrayBuffer();
+    } catch {
+      setUploadHelp('This video could not be read. Allow file access if prompted, or download the video to your phone and try again.');
+      return;
+    }
+    setUploadHelp('');
+    await pick(f);
   };
   const pick = async (f) => {
     if (!f || busy || operation.current || exportLock.current) return;
@@ -638,7 +663,7 @@ export default function Page() {
         {editorVisible && <>
 
 
-          <button className="btn ghost sm header-new" disabled={!!busy} onClick={() => newInput.current?.click()}>+ New video</button>
+          <button className="btn ghost sm header-new" disabled={!!busy} onClick={browseVideo}>+ New video</button>
           <button className="btn ghost sm header-desktop" disabled={!caps.length || !!busy} onClick={() => save(new Blob([toSRT(caps)], { type: 'text/plain;charset=utf-8' }), 'captions.srt')}>SRT</button>
           <button className="btn sm" disabled={!caps.length || (!!busy && !exporting)} onClick={() => { if (!exporting) setExportError(''); setExportOpen(true); }}>Export</button>
         </>}
@@ -647,7 +672,7 @@ export default function Page() {
             <HeaderIcon name={headerMenu ? 'close' : 'menu'} />
           </button>
           {headerMenu && <div className="header-menu" id="header-more-options">
-            <div className="header-menu-title">More options</div><div className="menu-theme"><ThemeToggle showLabel /></div><button type="button" disabled={!!busy} onClick={() => newInput.current?.click()}><HeaderIcon name="video" />New video</button>
+            <div className="header-menu-title">More options</div><div className="menu-theme"><ThemeToggle showLabel /></div><button type="button" disabled={!!busy} onClick={browseVideo}><HeaderIcon name="video" />New video</button>
             {editorVisible && <>
               <button type="button" onClick={() => { setFeedbackOpen(true); setHeaderMenu(false); }}><HeaderIcon name="feedback" />Feedback</button><button type="button" disabled={!!busy} onClick={() => { setPanel('projects'); refreshProjects(); setHeaderMenu(false); }}><HeaderIcon name="folder" />My Projects</button><button type="button" disabled={!hist.past.length} onClick={() => { undo(); setHeaderMenu(false); }}><HeaderIcon name="undo" />Undo</button>
               <button type="button" disabled={!hist.future.length} onClick={() => { redo(); setHeaderMenu(false); }}><HeaderIcon name="redo" />Redo</button>
@@ -660,8 +685,9 @@ export default function Page() {
           </div>}
         </div>}
       </div>
-      {editorVisible && <div className="cf-editor-nav"><button type="button" className="cf-back" disabled={!!busy} onClick={leaveProject}>← Home</button><div className="cf-mobile-global" role="group" aria-label="Project history"><button type="button" className="ib" disabled={!hist.past.length} onClick={undo} title="Undo project edit" aria-label="Undo project edit"><HeaderIcon name="undo" /></button><button type="button" className="ib" disabled={!hist.future.length} onClick={redo} title="Redo project edit" aria-label="Redo project edit"><HeaderIcon name="redo" /></button></div><span className="cf-current-file" title={file?.name}>{file?.name}</span><button type="button" className="cf-new" disabled={!!busy} onClick={() => newInput.current?.click()}>+ New video</button></div>}
-      <input ref={newInput} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; pick(f); }} />
+      {editorVisible && <div className="cf-editor-nav"><button type="button" className="cf-back" disabled={!!busy} onClick={leaveProject}>← Home</button><div className="cf-mobile-global" role="group" aria-label="Project history"><button type="button" className="ib" disabled={!hist.past.length} onClick={undo} title="Undo project edit" aria-label="Undo project edit"><HeaderIcon name="undo" /></button><button type="button" className="ib" disabled={!hist.future.length} onClick={redo} title="Redo project edit" aria-label="Redo project edit"><HeaderIcon name="redo" /></button></div><span className="cf-current-file" title={file?.name}>{file?.name}</span><button type="button" className="cf-new" disabled={!!busy} onClick={browseVideo}>+ New video</button></div>}
+      {editorVisible && <button type="button" className="btn ghost sm" onClick={() => setUploadHelp("Having trouble selecting a video?")}>Upload help</button>}
+      <input ref={newInput} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; selectVideo(f); }} />
     </header>
   );
   const cachedExport = exportResult && exportResult.file === file && exportResult.signature === exportSignature ? exportResult : null;
@@ -674,6 +700,8 @@ export default function Page() {
   }, [exportOpen, exporting]);
   const dialogs = (
     <>
+      {uploadHelp && <div className="modal ux-modal" onClick={() => setUploadHelp('')}><div className="sheet" role="dialog" aria-modal="true" aria-label="Video upload help" onClick={e => e.stopPropagation()}><button type="button" className="x" aria-label="Close" onClick={() => setUploadHelp('')}>×</button><h3>Video upload help</h3><p>{uploadHelp}</p><p>Android: Open Settings → Apps → your browser → Permissions. If Photos and videos or Files is listed, allow access. Then return here.</p><p>iPhone: Open Settings → Apps → your browser. If Photos access is listed, allow access. You can also choose Browse in the file picker.</p><p>If using Instagram or another in-app browser, open this website in Chrome or Safari. Camera and microphone access are not needed for an existing video.</p><button type="button" className="btn wide" disabled={!!busy} onClick={browseVideo}>Try video upload again</button><button type="button" className="btn ghost wide" onClick={() => setUploadHelp('')}>Close</button></div></div>}
+
       {exportOpen && <div className="modal export-modal" onClick={closeExport}>
         <div className="sheet export-sheet" role="dialog" aria-modal="true" aria-label="Export video" onClick={e => e.stopPropagation()}>
           <button type="button" className="x export-close" onClick={closeExport} aria-label="Close export dialog" title="Close export dialog"><HeaderIcon name="close" /></button>
@@ -706,10 +734,10 @@ export default function Page() {
             <p>Turn speech into expressive, editable captions. Create once, export for Reels, Shorts and more.</p>
             <div className="cf-tags"><span>Hindi + Hinglish</span><span>Word-level motion</span><span>Free editor</span></div>
             {busy && <p role="status">{busy}</p>}{storageNote && <p role="alert">{storageNote}</p>}
-            <label className="drop" aria-busy={!!importName} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
-              <input type="file" accept="video/*" hidden disabled={!!busy} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; pick(f); }} />
-              <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><span className="upload-cta">+ Upload a video <span aria-hidden="true">↗</span></span>
-            </label>
+            <div className="drop" aria-busy={!!importName} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); selectVideo(e.dataTransfer.files[0]); }}>
+              <span className="upload-icon" aria-hidden="true">↑</span><b>Drop a video here</b><div className="mute">Drag and drop your video, or browse your files.</div><button type="button" className="upload-cta" disabled={!!busy} onClick={browseVideo}>+ Upload a video <span aria-hidden="true">↗</span></button>
+            </div>
+            <button type="button" className="btn ghost sm" onClick={() => setUploadHelp("Having trouble selecting a video?")}>Need help uploading?</button>
             {file && <button className="btn ghost cf-resume" disabled={!!busy} onClick={showEditor}>Continue current edit →</button>}
           </div>
           <div className="cf-showcase" aria-label="Illustrative animated caption examples">
