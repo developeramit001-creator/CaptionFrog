@@ -4943,3 +4943,984 @@ html[data-theme='dark'] .live-review,
     min-width: 0;
   }
 }
+
+/* Launch landing: scoped to home, existing theme tokens retained. */
+.hero.cf-home {
+  font-family: Inter, system-ui, sans-serif;
+  width: min(100% - 48px, 1180px);
+  padding: 56px 0 72px;
+}
+.cf-home h1,
+.cf-home h2,
+.cf-home h3,
+.cf-home button {
+  font-family: Inter, system-ui, sans-serif;
+}
+.cf-home h1 {
+  font-size: clamp(38px, 5.1vw, 66px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  max-width: 620px;
+}
+.cf-home h1 em {
+  font-family: inherit;
+  font-weight: inherit;
+  font-style: normal;
+}
+.cf-home .cf-intro {
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+.cf-home .cf-copy > p {
+  font-size: 16px;
+  line-height: 1.7;
+}
+.cf-home .drop {
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--card);
+}
+.cf-home .upload-cta {
+  min-height: 48px;
+  font-size: 15px;
+  cursor: pointer;
+  transition:
+    transform 0.2s,
+    filter 0.2s;
+}
+.cf-home .upload-cta:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+.cf-home .cf-showcase {
+  border-radius: 22px;
+}
+.cf-home .cf-demo-phone .cf-demo-copy {
+  font-family: Inter, system-ui, sans-serif;
+}
+.cf-home .cf-demo-phone strong {
+  font-family: Anton, sans-serif;
+  letter-spacing: 0.02em;
+}
+.cf-upload-guide {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  background: var(--card);
+}
+.cf-upload-guide summary {
+  cursor: pointer;
+  font-weight: 650;
+  line-height: 1.6;
+}
+.cf-upload-guide summary span {
+  display: block;
+  font-weight: 400;
+  opacity: 0.75;
+  margin-left: 16px;
+}
+.cf-upload-guide p {
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.cf-home .cf-stats > div {
+  box-shadow: none;
+  padding: 18px 8px;
+}
+.cf-home .cf-library,
+.cf-home .cf-workflow {
+  margin: 56px 0;
+}
+.cf-library > p,
+.cf-workflow p {
+  line-height: 1.6;
+  opacity: 0.8;
+}
+.cf-library-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.cf-library-grid article,
+.cf-workflow article {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+.cf-library-grid article:hover {
+  transform: translateY(-3px);
+  border-color: var(--acc);
+}
+.cf-library-sample {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 104px;
+  padding: 12px;
+  background: linear-gradient(145deg, #352925, #151419);
+  font-size: clamp(15px, 1.8vw, 23px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cf-library-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 12px;
+  font-size: 12px;
+}
+.cf-library-label span {
+  opacity: 0.75;
+}
+.cf-workflow > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+.cf-workflow article {
+  padding: 20px;
+}
+.cf-workflow article > span {
+  color: var(--acc);
+  font-weight: 800;
+  font-size: 13px;
+}
+.cf-workflow h3 {
+  margin: 12px 0 6px;
+}
+@keyframes cf-softsnap {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+}
+@keyframes cf-floatzoom {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.sty:is(:hover, :focus-visible) .motion-softsnap .sample-word,
+.live-motion.is-playing .motion-softsnap .sample-word,
+.cf-library-grid article:hover .motion-softsnap {
+  animation: cf-softsnap 0.28s ease both;
+}
+.sty:is(:hover, :focus-visible) .motion-floatzoom,
+.live-motion.is-playing .motion-floatzoom,
+.cf-library-grid article:hover .motion-floatzoom {
+  animation: cf-floatzoom 0.3s ease both;
+}
+@media (max-width: 900px) {
+  .hero.cf-home {
+    width: calc(100% - 32px);
+    padding: 28px 0 48px;
+  }
+  .cf-home .cf-intro {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .cf-library-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cf-home .cf-demo-frame {
+    min-height: 320px;
+  }
+}
+@media (max-width: 560px) {
+  .hero.cf-home {
+    width: calc(100% - 28px);
+  }
+  .cf-home h1 {
+    font-size: 39px;
+  }
+  .cf-home .cf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cf-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .cf-workflow > div {
+    grid-template-columns: 1fr;
+  }
+  .cf-home .cf-library,
+  .cf-home .cf-workflow {
+    margin: 36px 0;
+  }
+  .cf-home .upload-cta {
+    width: 100%;
+  }
+  .cf-home .cf-demo-frame {
+    min-height: 280px;
+  }
+  .cf-library-sample {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-home *,
+  .motion-softsnap,
+  .motion-floatzoom,
+  .motion-softsnap .sample-word {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Final landing polish — home only. */
+.cf-home .cf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 30px 0 44px;
+}
+.cf-home .cf-stat-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--acc) 7%, var(--card)),
+    var(--card) 70%
+  );
+  animation: cf-reveal 0.55s ease both;
+  transition:
+    transform 0.22s,
+    border-color 0.22s;
+}
+.cf-home .cf-stat-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--acc);
+}
+.cf-home .cf-stat-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--acc), transparent);
+  opacity: 0.55;
+}
+.cf-home .cf-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--acc) 13%, var(--card));
+  color: var(--acc);
+  font-size: 17px;
+  font-weight: 750;
+}
+.cf-home .cf-stat-card strong {
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 7px;
+}
+.cf-home .cf-stat-label {
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 1;
+}
+.cf-home .cf-stat-card small {
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.72;
+}
+.cf-home .cf-showcase {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 18px 50px #50251930;
+}
+.cf-home .cf-demo-phone {
+  animation: cf-studio-drift 5s ease-in-out 2;
+}
+.cf-home .cf-demo-track i {
+  transform-origin: center;
+  animation: cf-studio-wave 1.2s ease-in-out 8 alternate;
+}
+.cf-home .cf-float {
+  animation: cf-float 3.5s ease-in-out 3;
+}
+.cf-home .cf-demo-phone strong {
+  animation: cf-caption-pop 3s ease-in-out 4;
+}
+@keyframes cf-studio-drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes cf-studio-wave {
+  0% {
+    transform: scaleY(0.55);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@media (max-width: 900px) {
+  .cf-home .cf-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .cf-home .cf-showcase {
+    grid-row: 1;
+  }
+  .cf-home .cf-copy {
+    grid-row: 2;
+  }
+  .cf-home .cf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 24px 0 32px;
+  }
+  .cf-home .cf-stat-card {
+    padding: 16px;
+  }
+  .cf-home .cf-demo-frame {
+    min-height: 300px;
+  }
+}
+@media (max-width: 560px) {
+  .cf-home .cf-demo-frame {
+    min-height: 260px;
+  }
+  .cf-home .cf-showcase {
+    padding: 10px;
+  }
+  .cf-home .cf-float {
+    padding: 7px 9px;
+    font-size: 11px;
+  }
+  .cf-home .cf-stat-card {
+    padding: 14px;
+    gap: 5px;
+  }
+  .cf-home .cf-stat-label {
+    font-size: 13px;
+  }
+  .cf-home .cf-stat-card small {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-home .cf-stat-card,
+  .cf-home .cf-demo-phone,
+  .cf-home .cf-demo-track i,
+  .cf-home .cf-float,
+  .cf-home .cf-demo-phone strong {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Home motion polish: no editor or application logic changes. */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-home .cf-demo-phone {
+    animation: cf-studio-drift 5s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-phone .cf-demo-copy strong {
+    animation: cf-caption-pop 3.8s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-track i {
+    animation: cf-studio-wave 0.85s ease-in-out infinite alternate;
+  }
+  .cf-home .cf-float {
+    animation: cf-float 4s ease-in-out infinite;
+  }
+  .cf-home .cf-float-b {
+    animation-delay: -0.9s;
+  }
+  .cf-home .cf-float-c {
+    animation-delay: -2s;
+  }
+  .cf-home .cf-showcase-top > span:last-child {
+    animation: cf-live-breathe 2.8s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-line {
+    animation: cf-demo-line-motion 3.8s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-sub {
+    animation: cf-demo-line-motion 3.8s 0.35s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-frame {
+    position: relative;
+    isolation: isolate;
+  }
+  .cf-home .cf-demo-frame::before {
+    content: '';
+    position: absolute;
+    inset: 8%;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse, #ff795926, transparent 70%);
+    animation: cf-demo-ambient 6s ease-in-out infinite;
+  }
+  .cf-home .cf-library-grid article,
+  .cf-home .cf-workflow article {
+    transition:
+      transform 0.24s ease,
+      border-color 0.24s ease;
+  }
+  .cf-home .cf-workflow article:hover {
+    transform: translateY(-3px);
+    border-color: var(--acc);
+  }
+  .cf-home .cf-kicker {
+    animation: cf-reveal 0.55s ease both;
+  }
+}
+@keyframes cf-live-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+@keyframes cf-demo-line-motion {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  18% {
+    transform: translateY(3px);
+    opacity: 0.8;
+  }
+  35%,
+  80% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes cf-demo-ambient {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+/* Final home-only motion: independent layers and a rotating caption reel. */
+.cf-home .cf-demo-frame {
+  overflow: hidden;
+  isolation: isolate;
+}
+.cf-home .cf-demo-phone {
+  animation: cfFinalPhone 5s ease-in-out infinite;
+}
+.cf-home .cf-float-a {
+  animation: cfFinalFloat 4s ease-in-out infinite;
+}
+.cf-home .cf-float-b {
+  animation: cfFinalFloat 4.8s -2.4s ease-in-out infinite;
+}
+.cf-home .cf-float-c {
+  animation: cfFinalFloat 5.3s -1.2s ease-in-out infinite;
+}
+.cf-home .cf-float {
+  z-index: 2;
+}
+.cf-home .cf-motion-reel {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.cf-home .cf-reel-scene {
+  grid-area: 1/1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  opacity: 0;
+}
+.cf-home .cf-reel-en {
+  opacity: 1;
+  animation: cfFinalReel 12s 0s infinite both;
+}
+.cf-home .cf-reel-hi {
+  animation: cfFinalReel 12s -8s infinite both;
+}
+.cf-home .cf-reel-pop {
+  animation: cfFinalReel 12s -4s infinite both;
+}
+.cf-home .cf-demo-phone .cf-reel-scene strong {
+  animation: none;
+  display: block;
+}
+.cf-home .cf-demo-phone .cf-reel-hi strong {
+  font-family: 'Noto Sans Devanagari', system-ui, sans-serif;
+  font-size: 0.96em;
+  line-height: 1.35;
+}
+.cf-home .cf-demo-track i {
+  animation: cfFinalWave 0.85s ease-in-out infinite alternate;
+  transform-origin: center;
+}
+.cf-home .cf-demo-track i:nth-child(3n) {
+  animation-duration: 1.2s;
+}
+.cf-home .cf-showcase-top > span:last-child {
+  animation: cfFinalLive 2s ease-in-out infinite;
+}
+.cf-home .cf-copy > h1,
+.cf-home .cf-copy > p,
+.cf-home .cf-stat-card {
+  animation: cfFinalEnter 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.cf-home .cf-copy > p {
+  animation-delay: 0.12s;
+}
+.cf-home .cf-stat-card {
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+.cf-home .cf-stat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 14px 32px #ff795922;
+}
+@keyframes cfFinalPhone {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes cfFinalFloat {
+  0%,
+  100% {
+    transform: translateY(-8px);
+  }
+  50% {
+    transform: translateY(9px);
+  }
+}
+@keyframes cfFinalReel {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  5%,
+  27% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  33.333%,
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+}
+@keyframes cfFinalWave {
+  from {
+    transform: scaleY(0.25);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@keyframes cfFinalLive {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes cfFinalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-home .cf-reel-en {
+    opacity: 1;
+    transform: none;
+  }
+  .cf-home .cf-reel-hi,
+  .cf-home .cf-reel-pop {
+    display: none;
+  }
+}
+
+/* Home workspace: explicit card grid, no inherited editor flex sizing. */
+.cf-home .local-projects {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.cf-home .cf-project-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  min-width: 0;
+}
+.cf-home .cf-project-grid .local-project {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.cf-home .cf-project-grid .project-info {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.cf-home .cf-project-grid .project-info strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cf-home .cf-project-grid .project-info small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cf-home .cf-project-grid .local-project .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  white-space: normal;
+}
+.cf-home .cf-project-grid .local-project .btn:not(.ghost) {
+  grid-column: 1/-1;
+}
+.cf-home .cf-project-grid .local-project .btn.ghost {
+  grid-column: 1/-1;
+}
+.cf-home .cf-section-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cf-home .cf-benefits {
+  margin: 40px 0;
+}
+.cf-home .cf-benefit-grid article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .cf-home .cf-project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .cf-home .cf-project-grid,
+  .cf-home .cf-benefit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cf-home .local-projects {
+    padding: 14px;
+  }
+  .cf-home .cf-project-grid .local-project {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 12px;
+  }
+  .cf-home .cf-project-grid .project-symbol {
+    grid-column: 1/-1;
+  }
+  .cf-home .cf-project-grid .project-info {
+    grid-column: 1/-1;
+  }
+  .cf-home .cf-project-grid .local-project .btn:not(.ghost),
+  .cf-home .cf-project-grid .local-project .btn.ghost {
+    grid-column: auto;
+  }
+}
+/* Independent visible motion, scoped to the home demo. */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-home .cf-demo-frame .cf-float-a {
+    animation: cfWorkspaceBobA 3.8s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-frame .cf-float-b {
+    animation: cfWorkspaceBobB 4.6s -1.7s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-frame .cf-float-c {
+    animation: cfWorkspaceBobC 4.2s -2.1s ease-in-out infinite;
+  }
+  .cf-home .cf-demo-track i {
+    animation: cfWorkspaceWave 0.95s ease-in-out infinite alternate;
+    transform-origin: center;
+  }
+  .cf-home .cf-demo-track i:nth-child(3n) {
+    animation-duration: 1.35s;
+  }
+  .cf-home .cf-demo-track i:nth-child(4n) {
+    animation-duration: 0.72s;
+  }
+  .cf-home .cf-benefit-grid article,
+  .cf-home .cf-library-grid article {
+    transition:
+      transform 0.25s ease,
+      border-color 0.25s ease;
+  }
+  .cf-home .cf-benefit-grid article:hover,
+  .cf-home .cf-library-grid article:hover {
+    transform: translateY(-4px);
+    border-color: var(--acc);
+  }
+}
+@keyframes cfWorkspaceBobA {
+  0%,
+  100% {
+    translate: 0 -7px;
+  }
+  50% {
+    translate: 0 9px;
+  }
+}
+@keyframes cfWorkspaceBobB {
+  0%,
+  100% {
+    translate: 0 8px;
+  }
+  50% {
+    translate: 0 -9px;
+  }
+}
+@keyframes cfWorkspaceBobC {
+  0%,
+  100% {
+    translate: 0 -5px;
+  }
+  50% {
+    translate: 0 8px;
+  }
+}
+@keyframes cfWorkspaceWave {
+  0% {
+    transform: scaleY(0.22);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleY(0.85);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* Studio-only continuous motion. No layout or editor changes. */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-a,
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-b,
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-c {
+    translate: none;
+    animation: cfStudioCardBob 4s ease-in-out infinite !important;
+    will-change: transform;
+  }
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-b {
+    animation-duration: 4.8s !important;
+    animation-delay: -2.4s !important;
+  }
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-c {
+    animation-duration: 5.2s !important;
+    animation-delay: -1.2s !important;
+  }
+  .cf-home .cf-showcase .cf-demo-track i {
+    animation: cfStudioSoundBar 0.9s ease-in-out infinite alternate !important;
+    transform-origin: center;
+    will-change: transform;
+  }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(3n) {
+    animation-duration: 1.3s !important;
+    animation-delay: -0.4s !important;
+  }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(4n) {
+    animation-duration: 0.7s !important;
+    animation-delay: -0.2s !important;
+  }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(5n) {
+    animation-delay: -0.65s !important;
+  }
+}
+@keyframes cfStudioCardBob {
+  0%,
+  100% {
+    transform: translateY(-9px);
+  }
+  50% {
+    transform: translateY(11px);
+  }
+}
+@keyframes cfStudioSoundBar {
+  0% {
+    transform: scaleY(0.28);
+  }
+  45% {
+    transform: scaleY(0.78);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* Studio motion: deliberately scoped to the interactive demo. The pause
+   control is available even when the OS requests reduced motion. */
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-frame .cf-float {
+  translate: none;
+  animation: cfStudioVerifiedFloat 4s ease-in-out infinite !important;
+  will-change: transform;
+}
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-frame .cf-float-b {
+  animation-duration: 4.8s !important;
+  animation-delay: -2.4s !important;
+}
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-frame .cf-float-c {
+  animation-duration: 5.2s !important;
+  animation-delay: -1.3s !important;
+}
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-track i {
+  animation: cfStudioVerifiedWave 0.95s ease-in-out infinite alternate !important;
+  animation-delay: var(--studio-wave-delay, 0ms) !important;
+  transform-origin: center;
+  will-change: transform;
+}
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-track i:nth-child(3n) {
+  animation-duration: 1.3s !important;
+}
+.cf-home .cf-showcase[data-studio-motion] .cf-demo-track i:nth-child(4n) {
+  animation-duration: 0.72s !important;
+}
+.cf-home .cf-showcase[data-studio-motion='pause'] *,
+.cf-home .cf-showcase[data-studio-motion='pause'] .cf-demo-frame .cf-float,
+.cf-home .cf-showcase[data-studio-motion='pause'] .cf-demo-track i {
+  animation-play-state: paused !important;
+}
+.cf-home .cf-studio-motion-toggle {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cf-home .cf-showcase-top {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@keyframes cfStudioVerifiedFloat {
+  0%,
+  100% {
+    transform: translateY(-10px);
+  }
+  50% {
+    transform: translateY(12px);
+  }
+}
+@keyframes cfStudioVerifiedWave {
+  0% {
+    transform: scaleY(0.25);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* Final upload, theme and feedback refinements */
+:root {
+  --cf-action-bg: #ff987a;
+  --cf-action-ink: #32140c;
+}
+:root[data-theme='light'] {
+  --cf-action-bg: #b83e27;
+  --cf-action-ink: #fff;
+}
+.btn:not(.ghost),
+.cf-home .upload-cta {
+  background: var(--cf-action-bg);
+  color: var(--cf-action-ink);
+}
+.btn.ghost {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+.cf-home .drop {
+  cursor: pointer;
+}
+.cf-home .drop:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 3px;
+}
+.feedback-form {
+  width: min(440px, calc(100vw - 24px));
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.feedback-form .rating-row {
+  display: flex;
+  gap: 6px;
+}
+.feedback-form .rating-row button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 4px;
+}
+.feedback-form .rating-row .rated {
+  color: var(--acc);
+}
