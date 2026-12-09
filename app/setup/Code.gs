@@ -6,6 +6,10 @@ function doPost(e) {
   try {
     const p = PropertiesService.getScriptProperties();
     const d = JSON.parse(e.postData.contents);
+    const name = d.name === undefined ? '' : d.name;
+    const contact = d.contact === undefined ? '' : d.contact;
+    const email = d.email === undefined ? '' : d.email;
+    if (typeof name !== 'string' || name.length > 100 || typeof contact !== 'string' || contact.length > 40 || typeof email !== 'string' || email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return reply(false);
     const secret = p.getProperty('FEEDBACK_SECRET');
     if (
       !secret ||
@@ -33,10 +37,9 @@ function doPost(e) {
           'Source',
           'Device',
         ]);
-      const safe = /^[\s]*[=+\-@]/.test(d.feedback)
-        ? "'" + d.feedback
-        : d.feedback;
-      sheet.appendRow([new Date(), d.rating, safe, d.source, d.device]);
+      sheet.getRange(1, 6, 1, 3).setValues([['Name', 'Contact', 'Email']]);
+      const safe = value => "'" + value;
+      sheet.appendRow([new Date(), d.rating, safe(d.feedback), d.source, d.device, safe(name), safe(contact), safe(email)]);
       SpreadsheetApp.flush();
     } finally {
       lock.releaseLock();

@@ -235,6 +235,10 @@ export default function CaptionFrogStudio() {
   const [donate, setDonate] = useState(false);
   const [warningOpen, setWarningOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [downloadedExport, setDownloadedExport] = useState(null);
+  const [feedbackName, setFeedbackName] = useState('');
+  const [feedbackContact, setFeedbackContact] = useState('');
+  const [feedbackEmail, setFeedbackEmail] = useState('');
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [feedbackStatus, setFeedbackStatus] = useState('');
@@ -242,14 +246,18 @@ export default function CaptionFrogStudio() {
   const [feedbackSending, setFeedbackSending] = useState(false);
   const feedbackLock = useRef(false);
   const openFeedback = source => { setFeedbackSource(source); setFeedbackStatus(''); setFeedbackOpen(true); };
+  const downloadExport = (result) => {
+    save(result.blob, result.name);
+    setDownloadedExport(result); setExportOpen(false); openFeedback('export');
+  };
   const submitFeedback = async e => {
     e.preventDefault(); if (!rating || feedbackLock.current) return;
     feedbackLock.current = true; setFeedbackSending(true); setFeedbackStatus('Sending…');
     try {
       const device = window.innerWidth < 600 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
-      const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating, feedback, source: feedbackSource, device }) });
+      const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating, feedback, name: feedbackName.trim(), contact: feedbackContact.trim(), email: feedbackEmail.trim(), source: feedbackSource, device }) });
       if (!response.ok || !(await response.json()).ok) throw new Error('Submission failed');
-      setRating(0); setFeedback(''); setFeedbackStatus('Thank you! Your feedback has been sent.');
+      setRating(0); setFeedback(''); setFeedbackName(''); setFeedbackContact(''); setFeedbackEmail(''); setFeedbackStatus('Thank you! Your feedback has been sent.');
     } catch { setFeedbackStatus('Could not send feedback. Please retry.'); }
     finally { feedbackLock.current = false; setFeedbackSending(false); }
   };
@@ -375,7 +383,7 @@ export default function CaptionFrogStudio() {
     setSavedExport(null);
     if (!projectId) return;
     let active = true;
-    getLocal('cache', projectId + ':export').then(value => { if (active) setSavedExport(value || null); }).catch(() => { });
+    getLocal('cache', projectId + ':export').then(value => { if (active) setSavedExport(value ? { ...value, projectId } : null); }).catch(() => { });
     return () => { active = false; };
   }, [projectId]);
   const [projects, setProjects] = useState([]);
@@ -435,7 +443,7 @@ export default function CaptionFrogStudio() {
     return window.confirm('This project could not be saved locally. Replace it anyway?');
   };
   const openProject = async (f, id, previous) => {
-    setSavedExport(null); setExportResult(null); setExportError(''); setExportOpen(false); setFile(f); setUrl(URL.createObjectURL(f));
+    setDownloadedExport(null); setSavedExport(null); setExportResult(null); setExportError(''); setExportOpen(false); setFile(f); setUrl(URL.createObjectURL(f));
     setWordMode(false); setProjectId(id); memoryCache.current = {}; setLang(previous?.lang || 'original'); setCaptionLang(previous?.captionLang || 'original');
     last.current = { g: '', t: 0 };
     const old = previous?.hist || { past: [], cur: [], future: [] };
@@ -589,7 +597,7 @@ export default function CaptionFrogStudio() {
   // ---------------- export: the same fonts, size, position and animations as the preview ----------------
   async function exportMp4() {
     if (!file || !caps.length || busy || operation.current || exportLock.current) return;
-    if (exportResult && exportResult.file === file && exportResult.signature === exportSignature) { save(exportResult.blob, exportResult.name); return; }
+    if (cachedExport) { downloadExport(cachedExport); return; }
     exportLock.current = true;
     const job = new AbortController(); exportJob.current = job; setExportCancelling(false);
     vref.current?.pause(); bgRef.current?.pause();
@@ -612,14 +620,14 @@ export default function CaptionFrogStudio() {
       exportJob.current = null; // rendering finished; cache/download is no longer cancellable
       const name = file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}-${quality}.mp4`;
       setExportResult({ file, signature: exportSignature, blob, name, W, H });
-      const result = { blob, name, signature: exportSignature };
+      const result = { blob, name, signature: exportSignature, projectId };
       if (projectId && mediaSaved.current) {
         try { await putLocal('cache', projectId + ':export', result); setSavedExport(result); }
         catch { setStorageNote('Export ready, but browser storage is full or unavailable. Download it before leaving.'); }
       }
-      if (!document.hidden) save(blob, name);
+      if (!document.hidden) downloadExport(result);
+      else setExportOpen(true);
       setProg(1);
-      setExportOpen(false); openFeedback('export');
     } catch (e) {
       if (job.signal.aborted) { setProg(0); setNote('Export cancelled. Your edits are safe.'); return; }
       console.error('[CaptionForge] Export Error:', e); setErr('Export failed: ' + friendlyError(e)); setExportError(friendlyError(e));
@@ -743,7 +751,7 @@ export default function CaptionFrogStudio() {
       <input ref={newInput} type="file" accept="video/*" hidden onChange={e => { const f = e.target.files[0]; e.target.value = ''; selectVideo(f); }} />
     </header>
   );
-  const cachedExport = exportResult && exportResult.file === file && exportResult.signature === exportSignature ? exportResult : null;
+  const cachedExport = exportResult && exportResult.file === file && exportResult.signature === exportSignature ? exportResult : (projectId && savedExport?.projectId === projectId && savedExport.signature === exportSignature ? savedExport : null);
   const closeExport = () => { setExportOpen(false); };
   useEffect(() => {
     if (!exportOpen) return;
@@ -764,12 +772,13 @@ export default function CaptionFrogStudio() {
             return <button type="button" key={q} disabled={exporting} aria-pressed={quality === q} className={'tab' + (quality === q ? ' on' : '')} onClick={() => { setQuality(q); setExportError(''); }}><strong>{q === 'original' ? 'Original' : q === 2160 ? '4K' : `${q}p`}</strong><small>{size.W} × {size.H}</small></button>;
           })}</div>
           <p className="mute">High quality MP4 · CRF 18 · original audio. Higher resolutions take longer.</p>
-          {exporting ? <div role="status" aria-live="polite"><p>{busy}</p><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div><p>{Math.min(99, Math.round(prog * 100))}% · Keep this tab open.</p><button type="button" className="btn ghost wide" onClick={closeExport}>Continue editing</button><button type="button" className="btn ghost wide export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button><DonateCard title="Rendering… support while you wait ☕" /></div> : cachedExport ? <><p role="status">Video exported successfully. Download it here without rendering again.</p><p className="mute">{cachedExport.name} · {(cachedExport.blob.size / 1048576).toFixed(1)} MB</p><button className="btn wide" onClick={() => save(cachedExport.blob, cachedExport.name)}>Download video</button><button className="btn ghost wide" onClick={closeExport}>Back to editing</button><button type="button" className="btn ghost wide" onClick={() => { setExportOpen(false); openFeedback('export'); }}>Give feedback</button></> : <button className="btn wide" disabled={!!busy || !caps.length} onClick={exportMp4}>Export video</button>}
+          {exporting ? <div role="status" aria-live="polite"><p>{busy}</p><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div><p>{Math.min(99, Math.round(prog * 100))}% · Keep this tab open.</p><button type="button" className="btn ghost wide" onClick={closeExport}>Continue editing</button><button type="button" className="btn ghost wide export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button></div> : cachedExport ? <><p role="status">Video exported successfully. Download it here without rendering again.</p><p className="mute">{cachedExport.name} · {(cachedExport.blob.size / 1048576).toFixed(1)} MB</p><button className="btn wide" onClick={() => downloadExport(cachedExport)}>Download again</button><button className="btn ghost wide" onClick={closeExport}>Back to editing</button></> : <button className="btn wide" disabled={!!busy || !caps.length} onClick={exportMp4}>Export video</button>}
           {exportError && <p role="alert" className="export-error">{exportError}</p>}
         </div>
       </div>}
       {warningOpen && <div className="modal ux-modal" onClick={() => setWarningOpen(false)}><div className="sheet" role="dialog" aria-modal="true" aria-label="Caption warnings" onClick={e => e.stopPropagation()}><button className="x" onClick={() => setWarningOpen(false)} aria-label="Close">×</button><h3>Caption review</h3><p>Review original timing details and add missing text using the caption editor.</p><ul>{reviewWarnings.map((w, i) => <li key={i}><b>{w.text || '(empty text)'}</b> · {w.reasons.join(', ')} · {w.originalTimestamp?.map(v => Number.isFinite(v) ? v : 'unknown').join(' – ')} s{w.omitted ? ' · Not placed' : ''}</li>)}</ul><div className="review-actions"><button className="btn sm" onClick={() => { setPanel('caps'); setWarningOpen(false); }}>Review captions</button><button className="btn ghost sm" onClick={() => { setPanel('gen'); setWarningOpen(false); }}>Regenerate options</button><button className="btn ghost sm" onClick={() => { setReviewWarnings([]); setWarningOpen(false); }}>Dismiss details</button></div></div></div>}
-      {feedbackOpen && <div className="modal ux-modal" onClick={() => setFeedbackOpen(false)}><form className="sheet feedback-form" role="dialog" aria-modal="true" aria-label="Feedback" onClick={e => e.stopPropagation()} onSubmit={submitFeedback}><button type="button" className="x" aria-label="Close" onClick={() => setFeedbackOpen(false)}>×</button><h3>Help us improve</h3><p className="mute">How was your editing experience?</p><div className="rating-row" role="group" aria-label="Rating">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} aria-label={`${n} stars`} aria-pressed={rating === n} className={'btn ghost' + (n <= rating ? ' rated' : '')} onClick={() => setRating(n)}>★</button>)}</div><label htmlFor="feedback-text">Your suggestions</label><textarea id="feedback-text" className="capin" rows={5} maxLength={2000} value={feedback} onChange={e => setFeedback(e.target.value)} placeholder="What could be easier?" /><button className="btn wide" disabled={!rating || feedbackSending}>{feedbackSending ? 'Sending…' : 'Send feedback'}</button><p className="mute">Optional feedback is sent to the CaptionFrog team. No video or captions are included.</p><p role="status">{feedbackStatus}</p></form></div>}
+      {feedbackOpen && <div className="modal ux-modal" onClick={() => setFeedbackOpen(false)}><div className="sheet feedback-form cf-post-export" role="dialog" aria-modal="true" aria-label="Feedback and support" onClick={e => e.stopPropagation()}><button type="button" className="x" aria-label="Close" onClick={() => setFeedbackOpen(false)}>×</button>{feedbackSource === 'export' && downloadedExport && <><h3>Your video is ready!</h3><p className="mute">Download requested. Check your browser downloads.</p><button type="button" className="btn wide" onClick={() => save(downloadedExport.blob, downloadedExport.name)}>Download again</button></>}<div className="cf-post-grid"><form onSubmit={submitFeedback}><h3>Help us improve</h3><div className="rating-row" role="group" aria-label="Rating">{[1,2,3,4,5].map(n => <button type="button" key={n} aria-label={`${n} stars`} aria-pressed={rating === n} className={'btn ghost' + (n <= rating ? ' rated' : '')} onClick={() => setRating(n)}>★</button>)}</div><div className="cf-feedback-fields"><input className="capin" aria-label="Name (optional)" placeholder="Name (optional)" autoComplete="name" maxLength={100} value={feedbackName} onChange={e=>setFeedbackName(e.target.value)}/><input className="capin" type="tel" aria-label="Contact (optional)" placeholder="Contact (optional)" autoComplete="tel" maxLength={40} value={feedbackContact} onChange={e=>setFeedbackContact(e.target.value)}/><input className="capin" type="email" aria-label="Email (optional)" placeholder="Email (optional)" autoComplete="email" maxLength={254} value={feedbackEmail} onChange={e=>setFeedbackEmail(e.target.value)}/></div><textarea className="capin" aria-label="Suggestions" rows={2} maxLength={2000} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="Your suggestions (optional)"/><p className="mute">Optional details are sent to the CaptionFrog team with your feedback. No video or captions are included.</p><button className="btn wide" disabled={!rating || feedbackSending}>{feedbackSending ? 'Sending…' : 'Send feedback'}</button><p role="status">{feedbackStatus}</p></form>{feedbackSource === 'export' && <DonateCard title="Support CaptionFrog’s development" />}</div><button type="button" className="btn ghost wide" onClick={()=>setFeedbackOpen(false)}>{feedbackSource === 'export' ? 'Back to editing' : 'Close'}</button></div></div>}
+
       <DonateModal open={donate} onClose={() => setDonate(false)} />
     </>
   );
@@ -874,7 +883,7 @@ export default function CaptionFrogStudio() {
           </>}
 
           {busy && (
-            <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button><DonateCard title="Rendering… support while you wait ☕" /></>}</div>
+            <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button></>}</div>
           )}
           {err && !errorDismissed && <EditorNotice kind="error" text={err} onOpen={() => setErrorOpen(true)} onDismiss={() => setErrorDismissed(true)} />}
           {note && !noteDismissed && <EditorNotice text={note} onOpen={() => setNoteOpen(true)} onDismiss={() => setNoteDismissed(true)} />}
@@ -891,7 +900,7 @@ export default function CaptionFrogStudio() {
             ))}
           </div>
 
-          {panel === 'projects' && <div className="pbody"><h3>My Projects</h3><p className="mute">Projects are stored on this device. Save and return to the project library to switch videos.</p><p role="status">{storageNote || (saving ? 'Saving…' : 'Auto-save enabled for local projects')}</p>{savedExport && <div className="local-project"><div><strong>Last exported video</strong><small>{savedExport.name}</small></div><button className="btn sm" onClick={() => save(savedExport.blob, savedExport.name)}>Download</button></div>}{projects.map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong>{p.name}</strong><small>{p.id === projectId ? 'Current project' : `${p.hist?.cur?.length || 0} captions`}</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn ghost sm" disabled={!!busy} onClick={()=>removeProject(p.id)}>Delete</button></div>)}<button className="btn wide" disabled={!!busy} onClick={leaveProject}>Save & open project library</button></div>}
+          {panel === 'projects' && <div className="pbody"><h3>My Projects</h3><p className="mute">Projects are stored on this device. Save and return to the project library to switch videos.</p><p role="status">{storageNote || (saving ? 'Saving…' : 'Auto-save enabled for local projects')}</p>{savedExport && <div className="local-project"><div><strong>Last exported video</strong><small>{savedExport.name}</small></div><button className="btn sm" onClick={() => downloadExport(savedExport)}>Download</button></div>}{projects.map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong>{p.name}</strong><small>{p.id === projectId ? 'Current project' : `${p.hist?.cur?.length || 0} captions`}</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn ghost sm" disabled={!!busy} onClick={()=>removeProject(p.id)}>Delete</button></div>)}<button className="btn wide" disabled={!!busy} onClick={leaveProject}>Save & open project library</button></div>}
           {panel === 'gen' && (
             <div className="pbody">
               <div className="project-status" role="status">{storageNote || (saving ? "Saving project…" : projectId ? "Local project · auto-save enabled" : "Session only · not saved")}</div><div className="lbl">Caption language</div>

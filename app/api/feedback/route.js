@@ -11,9 +11,13 @@ export async function POST(request) {
             );
         }
 
-        const { rating, feedback, source, device } = JSON.parse(raw);
+        const { rating, feedback, source, device, name = "", contact = "", email = "" } = JSON.parse(raw);
 
         if (
+            typeof name !== "string" || name.length > 100 ||
+            typeof contact !== "string" || contact.length > 40 ||
+            typeof email !== "string" || email.length > 254 ||
+            (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
             !Number.isInteger(rating) ||
             rating < 1 ||
             rating > 5 ||
@@ -48,7 +52,7 @@ export async function POST(request) {
                 rating,
                 feedback,
                 source,
-                device,
+                device, name, contact, email,
             }),
             redirect: 'follow',
             signal: AbortSignal.timeout(30000),

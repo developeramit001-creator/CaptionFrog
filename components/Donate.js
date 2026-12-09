@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 //   NEXT_PUBLIC_DONATE_URL=https://rzp.io/...   (Razorpay payment page, later)
 // Put your Google Pay QR image at  public/donate-qr.png  (it is used first). Without it, a QR is generated from the UPI ID.
 const UPI = process.env.NEXT_PUBLIC_UPI_ID || '';
-const NAME = process.env.NEXT_PUBLIC_UPI_NAME || 'CaptionForge';
+const NAME = process.env.NEXT_PUBLIC_UPI_NAME || 'CaptionFrog';
 const PAGE = process.env.NEXT_PUBLIC_DONATE_URL || '';
-const upiLink = UPI ? `upi://pay?pa=${encodeURIComponent(UPI)}&pn=${encodeURIComponent(NAME)}&cu=INR&tn=${encodeURIComponent('CaptionForge support')}` : '';
+const upiLink = UPI ? `upi://pay?pa=${encodeURIComponent(UPI)}&pn=${encodeURIComponent(NAME)}&cu=INR&tn=${encodeURIComponent('CaptionFrog support')}` : '';
 
 export function DonateCard({ title = 'Help independent creators keep creating' }) {
     const [img, setImg] = useState(true);
@@ -27,11 +27,11 @@ export function DonateCard({ title = 'Help independent creators keep creating' }
             </div>
             <div className="donate-body">
                 <b>{title}</b>
-                <p>If CaptionForge saved you an hour of editing, consider supporting its development. Every contribution helps us improve the editor. Completely optional — keep creating for free.</p>
+                <p>Enjoying CaptionFrog? Your optional support helps us keep improving the free editor.</p>
                 {UPI && <div className="donate-amounts">{[0, 49, 99, 199].map(a => <button key={a} className="btn ghost sm" aria-pressed={amount === a} onClick={() => { setAmount(a); setImg(false); setGen(''); }}>{a ? `₹${a}` : "Any amount"}</button>)}</div>}<div className="row" style={{ marginTop: 8 }}>
                     {upiLink && <a className="btn sm" href={paymentLink}>Pay with UPI app</a>}
                     {UPI && <button className="btn ghost sm" onClick={copy}>{copied ? 'Copied ✓' : `Copy ${UPI}`}</button>}
-                    {PAGE && <a className="btn ghost sm" href={PAGE} target="_blank" rel="noreferrer">Donate online</a>}
+                    {PAGE && <a className="btn ghost sm" href={PAGE} target="_blank" rel="noreferrer">Support online</a>}
                 </div>
             </div>
         </div>
@@ -51,7 +51,7 @@ export function DonateModal({ open, onClose, children }) {
                 <button className="x" onClick={onClose} aria-label="Close">×</button>
                 <h3>Your video is ready!</h3>
                 <p className="mute">Your download has started. Enjoy your video! If you found the editor useful, you can support its next chapter — no obligation.</p>
-                <DonateCard title="Support CaptionForge" />
+                <DonateCard title="Support CaptionFrog" />
                 {children}
             </div>
         </div>
