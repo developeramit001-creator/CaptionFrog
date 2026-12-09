@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { captionLayout, captionMotion, wordScale } from '../lib/caption-render';
+import { captionLayout, captionMotion, wordScale, wordFonts } from '../lib/caption-render';
 import { STYLES, FONTS, ANIMS, FRAMES, FITS, STYLE_GROUPS, matchesStyleGroup } from '../lib/styles';
 import { buildCaptions, capText, decodeAudio, encodeWav, toSRT } from '../lib/captions';
 import { buildASS, ensureFonts, exportVideo, makeMeasure, outSize } from '../lib/export';
@@ -610,12 +610,12 @@ export default function CaptionFrogStudio() {
       const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
       const dev = captionLang === 'hi' || exportCaps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
       const fname = dev && !FONTS[exportStyle.font].dev ? 'Hind' : exportStyle.font;
-      await ensureFonts([fname]);
+      const exportFonts = wordFonts(exportCaps,fname); await ensureFonts(exportFonts);
       job.signal.throwIfAborted();
       const ass = buildASS(exportCaps, exportStyle, { ...exportPos, scale: exportScale }, W, H, dev, makeMeasure());
       if (DEBUG) console.log('[CaptionForge] ASS', ass);
       setBusy('Rendering video… keep this tab open');
-      const blob = await exportVideo({ file, ass, fonts: [fname], frame: { W, H, fit, active: framed }, signal: job.signal, onProgress: p => { if (!job.signal.aborted) setProg(p); }, onStage: stage => { if (!job.signal.aborted) setBusy(stage); } });
+      const blob = await exportVideo({ file, ass, fonts: exportFonts, frame: { W, H, fit, active: framed }, signal: job.signal, onProgress: p => { if (!job.signal.aborted) setProg(p); }, onStage: stage => { if (!job.signal.aborted) setBusy(stage); } });
       job.signal.throwIfAborted();
       exportJob.current = null; // rendering finished; cache/download is no longer cancellable
       const name = file.name.replace(/\.[^.]+$/, '') + `-captioned-${frame.id}-${quality}.mp4`;
@@ -709,7 +709,8 @@ export default function CaptionFrogStudio() {
   const upd = (k, v) => setSt((s) => ({ ...s, [k]: v }));
   const out = outSize(frame, quality, dims.w, dims.h);
   const [fontRevision, setFontRevision] = useState(0);
-  useEffect(() => { let alive = true; ensureFonts([fname]).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fname]);
+  const fontKey = JSON.stringify(wordFonts(caps,fname));
+  useEffect(() => { let alive = true; ensureFonts(JSON.parse(fontKey)).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fontKey]);
   const measure = useMemo(() => typeof document === 'undefined' ? null : makeMeasure(), []);
   const layout = useMemo(() => cur && measure ? captionLayout(shown, st, fname, F.w, out.W, out.H, scale, measure) : null, [cur, revealed, st, fname, F.w, out.W, out.H, scale, measure, fontRevision]);
   const displayScale = vh / out.H;
@@ -849,8 +850,8 @@ export default function CaptionFrogStudio() {
                         const w = item.word, on = t >= w.s && t < w.e;
                         return <span key={item.index} style={{
                           position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale}px)`, top: `calc(50% + ${line.y * displayScale}px)`,
-                          transform: `translate(-50%, -50%) scale(${wordScale(st.anim, t - w.s, on)})`, color: on && hl ? st.c2 : st.c1, opacity: st.dim && !on ? .6 : 1,
-                          textShadow: [st.shadow > 0 ? `0 ${fs * st.shadow}px ${fs * st.shadow * .6}px #0009` : '', st.glow && (st.glowStrength ?? 100) > 0 ? `0 0 ${fs * .5 * (st.glowStrength ?? 100) / 100}px ${st.c2}` : ''].filter(Boolean).join(', ') || 'none'
+                          transform: `translate(-50%, -50%) scale(${wordScale(st.anim, t - w.s, on)})`, fontFamily: `'${item.font}', 'Hind', sans-serif`, fontWeight:item.weight, fontSize:item.px * displayScale, color: w.style?.color || (on && hl ? st.c2 : st.c1), opacity: st.dim && !on ? .6 : 1,
+                          textShadow: [(w.style?.shadow ?? st.shadow) > 0 ? `0 ${fs * (w.style?.shadow ?? st.shadow)}px ${fs * (w.style?.shadow ?? st.shadow) * .6}px #0009` : '', st.glow && (st.glowStrength ?? 100) > 0 ? `0 0 ${fs * .5 * (st.glowStrength ?? 100) / 100}px ${st.c2}` : ''].filter(Boolean).join(', ') || 'none'
                         }}>{item.text}</span>;
                       }))}
                     </div>
@@ -867,7 +868,7 @@ export default function CaptionFrogStudio() {
               </div>
             </div>
           </div>
-          {caps.length > 0 && !compactTimeline && <><div className="cf-timeline-head"><strong>Caption timeline</strong><button className="btn ghost sm" disabled={!!busy} onClick={addAtPlayhead}>+ Add at playhead</button><button type="button" className="btn ghost sm cf-mode-toggle" aria-pressed={wordMode} aria-label={wordMode ? "Switch to sentence mode" : "Switch to word mode"} onClick={()=>setWordMode(v=>!v)}>{wordMode ? "Word mode · switch" : "Edit words · switch"}</button><div className="timeline-history"><button type="button" className="btn ghost sm" disabled={!hist.past.length} onClick={undo} aria-label="Undo project edit"><HeaderIcon name="undo" /> Undo</button><button type="button" className="btn ghost sm" disabled={!hist.future.length} onClick={redo} aria-label="Redo project edit"><HeaderIcon name="redo" /> Redo</button></div></div>{wordMode ? <WordTimeline key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} /> : <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}</>}
+          {caps.length > 0 && !compactTimeline && <><div className="cf-timeline-head"><strong>Caption timeline</strong><button className="btn ghost sm" disabled={!!busy} onClick={addAtPlayhead}>+ Add at playhead</button><button type="button" className="btn ghost sm cf-mode-toggle" aria-pressed={wordMode} aria-label={wordMode ? "Switch to sentence mode" : "Switch to word mode"} onClick={()=>setWordMode(v=>!v)}>{wordMode ? "Word mode · switch" : "Edit words · switch"}</button><div className="timeline-history"><button type="button" className="btn ghost sm" disabled={!hist.past.length} onClick={undo} aria-label="Undo project edit"><HeaderIcon name="undo" /> Undo</button><button type="button" className="btn ghost sm" disabled={!hist.future.length} onClick={redo} aria-label="Redo project edit"><HeaderIcon name="redo" /> Redo</button></div></div>{wordMode ? <WordTimeline st={st} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} /> : <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}</>}
           {compactTimeline && caps.length > 0 && <>
             <div className="cf-compact-caption-strip"><div className="cf-compact-caption-actions" role="group" aria-label="Caption editing">
               <button type="button" className="btn ghost sm" disabled={!!busy} title="Add at playhead" aria-label="Add at playhead" onClick={addAtPlayhead}>+ Add</button>
@@ -877,7 +878,7 @@ export default function CaptionFrogStudio() {
             {wordPopup && <dialog ref={wordDialog} className="cf-word-dialog" aria-label="Edit words" onCancel={e=>{e.preventDefault();closeWordPopup();}} onClick={e=>{if(e.target===e.currentTarget)closeWordPopup();}}>
               <div className="cf-word-dialog-body">
                 <div className="cf-word-dialog-header"><strong>Edit words</strong><button type="button" className="btn ghost sm" autoFocus onClick={closeWordPopup}>Close</button></div>
-                <WordTimeline key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} />
+                <WordTimeline st={st} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} />
               </div>
             </dialog>}
           </>}
