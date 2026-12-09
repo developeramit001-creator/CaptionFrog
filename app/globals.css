@@ -1266,7 +1266,7 @@ body {
   }
 }
 
-/* Aurora Glass / Studio Pro Ã¢â‚¬â€ theme tokens and component surfaces */
+/* Aurora Glass / Studio Pro ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â theme tokens and component surfaces */
 :root {
   color-scheme: dark;
   --bg: #111216;
@@ -1731,7 +1731,7 @@ body:has(.hero) {
   }
 }
 
-/* Visual font and motion galleries Ã¢â‚¬â€ editor only. */
+/* Visual font and motion galleries ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â editor only. */
 .font-picker {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
@@ -2586,7 +2586,7 @@ html[data-theme='dark'] .live-review,
   text-align: center;
 }
 
-/* Responsive studio polish — existing theme tokens retained. */
+/* Responsive studio polish Ã¢â‚¬â€ existing theme tokens retained. */
 .preview-toolbar {
   display: flex;
   align-items: center;
@@ -3936,7 +3936,7 @@ html[data-theme='dark'] .live-review,
   outline: 2px solid var(--acc);
 }
 
-/* CaptionFrog creator landing — scoped to home, no editor layout changes. */
+/* CaptionFrog creator landing Ã¢â‚¬â€ scoped to home, no editor layout changes. */
 .hero.cf-home {
   max-width: 1180px;
   width: min(100% - 32px, 1180px);
@@ -4900,7 +4900,7 @@ html[data-theme='dark'] .live-review,
 }
 @media (max-width: 900px) {
   .app .cf-timeline-head {
-    display: none;
+    display: flex;
   }
   .app .stagecol {
     min-width: 0;
@@ -5185,7 +5185,7 @@ html[data-theme='dark'] .live-review,
   }
 }
 
-/* Final landing polish — home only. */
+/* Final landing polish Ã¢â‚¬â€ home only. */
 .cf-home .cf-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -5923,4 +5923,68 @@ html[data-theme='dark'] .live-review,
 }
 .feedback-form .rating-row .rated {
   color: var(--acc);
+}
+
+.cf-word-editor{padding:8px;min-width:0}.cf-word-track{display:flex;gap:5px;overflow:auto;padding:6px 0;max-height:110px}.cf-word-track button{flex:none;display:grid;gap:3px}.cf-word-track small{font-size:10px}.cf-word-selected{outline:2px solid currentColor}.cf-word-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;align-items:end}.cf-word-fields label{display:grid;gap:3px;font-size:12px;min-width:0}.cf-word-fields input{width:100%;min-width:0;box-sizing:border-box}.cf-timeline-head{flex-wrap:wrap}
+.cf-position-ranges{margin:12px 0;min-width:0}.cf-position-ranges fieldset{border:0;padding:0;min-width:0}.cf-position-ranges summary{cursor:pointer;font-weight:600}.cf-position-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.cf-position-row span{flex:1;min-width:120px}.cf-word-fields{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));min-width:0}.cf-word-fields input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box}.cf-timeline-head{flex-wrap:wrap}.cf-word-track{max-width:100%;overflow-x:auto}.cf-word-editor{min-width:0;max-width:100%}
+
+
+
+/* Responsive timeline controls: keep editing accessible at every viewport. */
+.app .cf-timeline-head { min-width:0; max-width:100%; flex-wrap:wrap; }
+.app .cf-timeline-head .cf-mode-toggle[aria-pressed="true"] { border-color:currentColor; font-weight:700; }
+.cf-word-editor { box-sizing:border-box; width:100%; }
+.cf-word-track { min-width:0; max-height:none; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; }
+.cf-word-track button { min-height:44px; max-width:min(240px, 80vw); white-space:normal; overflow-wrap:anywhere; }
+.cf-word-fields { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+.cf-word-fields > * { min-width:0; }
+.cf-word-fields button { white-space:normal; min-height:44px; }
+.cf-word-fields input:not([type=checkbox]) { min-height:44px; }
+.cf-word-editor [role="status"], .cf-position-ranges [role="status"] { overflow-wrap:anywhere; }
+.cf-position-ranges .cf-word-fields label:has(input[type=checkbox]) { display:flex; align-items:center; gap:8px; min-height:44px; }
+@media(max-width:900px) {
+  .app .cf-timeline-head { display:flex; justify-content:flex-start; gap:6px; padding:6px 0; }
+  .app .cf-timeline-head > strong { display:block; flex:0 0 100%; }
+  .app .cf-timeline-head > button { flex:1 1 135px; min-width:0; min-height:44px; justify-content:center; white-space:normal; }
+  .app .cf-timeline-head .timeline-history { display:flex !important; flex:1 1 100%; justify-content:flex-end; }
+  .app .cf-timeline-head .timeline-history button { min-height:44px; }
+  .cf-word-fields input:not([type=checkbox]) { font-size:16px; }
+  .cf-position-row button { min-height:44px; }
+}
+@media(max-width:480px) {
+  .cf-word-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cf-word-editor .cf-word-fields > label:first-child { grid-column:1/-1; }
+  .cf-word-editor .cf-word-fields > button:first-of-type { grid-column:1/-1; }
+  .cf-word-editor { padding:6px 0; }
+  .cf-position-row span { flex:1 1 100%; }
+}
+
+/* Compact mobile caption controls; desktop layout and existing timeline unchanged. */
+.cf-compact-caption-actions { display:none; }
+.cf-word-dialog { box-sizing:border-box; border:1px solid var(--line, #777); border-radius:14px; background:var(--surface, var(--bg)); color:var(--ink); padding:0; width:min(520px,calc(100% - 24px)); max-width:calc(100% - 24px); max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; }
+.cf-word-dialog::backdrop { background:rgba(0,0,0,.65); }
+.cf-word-dialog-body { padding:12px; min-width:0; }
+.cf-word-dialog-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.cf-word-dialog-header button { min-height:44px; }
+.cf-word-dialog .cf-word-track { max-height:100px; }
+@media(max-width:900px) {
+  .app .cf-timeline-head { display:none; }
+  .cf-compact-caption-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; min-width:0; padding:0; }
+  .cf-compact-caption-actions .btn { min-height:36px; padding:4px 9px; font-size:12px; white-space:normal; min-width:0; }
+  .cf-word-dialog .cf-word-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cf-word-dialog .cf-word-fields > label:first-child { grid-column:1/-1; }
+  .cf-word-dialog .cf-word-fields > button:first-of-type { grid-column:1/-1; }
+  .cf-word-dialog .cf-word-editor { padding:0; }
+  .cf-word-dialog .cf-word-fields input { font-size:16px; }
+}
+
+/* Compact action strip and explicit discard of unsaved word drafts. */
+.cf-word-save-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; grid-column:1/-1; }
+.cf-word-save-actions > button { flex:1 1 100px; }
+@media(max-width:900px) {
+  .app .stagecol > .cf-compact-caption-strip { display:flex; flex-direction:column; align-items:center; gap:3px; width:100%; min-width:0; margin:0; padding:0; }
+  .app .cf-compact-caption-strip .cf-compact-caption-actions { width:min(100%,640px); justify-content:flex-end; gap:4px; margin:0; padding:0; }
+  .app .cf-compact-caption-strip .cf-compact-caption-actions .btn { flex:0 0 auto; min-height:28px; height:28px; padding:2px 8px; font-size:11px; line-height:1.15; margin:0; white-space:nowrap; }
+  .app .cf-compact-caption-strip > .tl { margin:0; }
+  .app .stagecol:has(> .cf-compact-caption-strip) { row-gap:5px; }
 }
