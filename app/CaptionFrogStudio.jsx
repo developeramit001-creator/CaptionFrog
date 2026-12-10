@@ -107,7 +107,7 @@ function CapRow({ cap, i, active, issues = [], onSelect, onPlay, clipPlaying, on
       <div className="crow-act"><div className="cf-row-history"><button type="button" className="ib" disabled={!canUndo} onClick={onUndo} title="Undo this caption" aria-label="Undo this caption"><HeaderIcon name="undo" /></button><button type="button" className="ib" disabled={!canRedo} onClick={onRedo} title="Redo this caption" aria-label="Redo this caption"><HeaderIcon name="redo" /></button></div><details className="caption-more"><summary aria-label="More caption actions">⋯</summary><div className="caption-more-menu">
         <button className="ib" onClick={() => onSplit(i)} disabled={cap.words.length < 2}>Split</button>
         <button className="ib" onClick={() => onMerge(i)} disabled={isLast}>Merge ↓</button>
-        <button className="ib" onClick={() => onAdd(i)}>+ Add</button><button className="ib" onClick={()=>onLock(i)}>{cap.locked ? "Unlock caption" : "Lock caption"}</button>
+        <button className="ib" onClick={() => onAdd(i)}>+ Add</button><button className="ib" onClick={() => onLock(i)}>{cap.locked ? "Unlock caption" : "Lock caption"}</button>
         <button className="ib danger" onClick={() => onDel(i)}>Delete</button></div></details>
       </div>
     </div>
@@ -217,6 +217,16 @@ export default function CaptionFrogStudio() {
   const [prog, setProg] = useState(0);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  const [success, setSuccess] = useState('');
+  const successTimer = useRef(null);
+  const notifySuccess = message => { clearTimeout(successTimer.current); setSuccess(message); successTimer.current = setTimeout(() => setSuccess(''), 2400); };
+  useEffect(() => () => clearTimeout(successTimer.current), []);
+  useEffect(() => {
+    const vv = window.visualViewport, root = document.documentElement;
+    const sync = () => { root.style.setProperty('--cf-visible-height', `${vv?.height || window.innerHeight}px`); root.style.setProperty('--cf-visible-top', `${vv?.offsetTop || 0}px`); };
+    sync(); vv?.addEventListener('resize', sync); vv?.addEventListener('scroll', sync); window.addEventListener('resize', sync);
+    return () => { vv?.removeEventListener('resize', sync); vv?.removeEventListener('scroll', sync); window.removeEventListener('resize', sync); root.style.removeProperty('--cf-visible-height'); root.style.removeProperty('--cf-visible-top'); };
+  }, []);
   const [noteOpen, setNoteOpen] = useState(false);
   const [errorOpen, setErrorOpen] = useState(false);
   const [noteDismissed, setNoteDismissed] = useState(false);
@@ -259,7 +269,7 @@ export default function CaptionFrogStudio() {
       const device = window.innerWidth < 600 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
       const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rating, feedback, name: feedbackName.trim(), contact: feedbackContact.trim(), email: feedbackEmail.trim(), source: feedbackSource, device }) });
       if (!response.ok || !(await response.json()).ok) throw new Error('Submission failed');
-      setRating(0); setFeedback(''); setFeedbackName(''); setFeedbackContact(''); setFeedbackEmail(''); setFeedbackStatus('Thank you! Your feedback has been sent.');
+      setRating(0); setFeedback(''); setFeedbackName(''); setFeedbackContact(''); setFeedbackEmail(''); setFeedbackStatus('Thank you! Your feedback has been sent.'); if (feedbackSource !== 'export') setFeedbackOpen(false); notifySuccess('Feedback sent successfully.');
     } catch { setFeedbackStatus('Could not send feedback. Please retry.'); }
     finally { feedbackLock.current = false; setFeedbackSending(false); }
   };
@@ -446,7 +456,7 @@ export default function CaptionFrogStudio() {
   };
   const openProject = async (f, id, previous) => {
     setDownloadedExport(null); setSavedExport(null); setExportResult(null); setExportError(''); setExportOpen(false); setFile(f); setUrl(URL.createObjectURL(f));
-    setWordMode(false); setProjectId(id); memoryCache.current = {}; setLang(previous?.lang || 'original'); setCaptionLang(previous?.captionLang || 'original');
+    setWordPopup(false); setStylePopup(false); setProjectId(id); memoryCache.current = {}; setLang(previous?.lang || 'original'); setCaptionLang(previous?.captionLang || 'original');
     last.current = { g: '', t: 0 };
     const old = previous?.hist || { past: [], cur: [], future: [] };
     const style = previous?.st || STYLES[0];
@@ -484,10 +494,11 @@ export default function CaptionFrogStudio() {
     try {
       if (!await saveBeforeSwitch()) return;
       setBusy('Checking video fingerprint…');
-      const id = await fingerprint(f); let previous = null; mediaSaved.current = false;
-      try { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await saveRecentMedia(id, f); mediaSaved.current = true; } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
+      let id = null; let previous = null; mediaSaved.current = false;
+      try { id = await fingerprint(f); } catch { setStorageNote('Video fingerprint unavailable. Duplicate detection is disabled for this session.'); }
+      try { if (id) { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await saveRecentMedia(id, f); mediaSaved.current = true; } } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
       await openProject(f, id, previous);
-    } catch { mediaSaved.current = false; await openProject(f, null, null); setStorageNote('Video fingerprint unavailable. Duplicate detection is disabled for this session.'); }
+    } catch (e) { mediaSaved.current = false; setStorageNote('Could not open video: ' + friendlyError(e)); }
     finally { operation.current = false; setBusy(''); setImportName(''); }
   };
   const resume = async id => {
@@ -501,11 +512,12 @@ export default function CaptionFrogStudio() {
     if (busy || operation.current || exportLock.current) return;
     const active = id === projectId;
     if (!(await ask(active ? 'You are currently editing this project. Permanently delete its video, captions, edits and cached export from this device?' : 'Permanently delete this local project and its caption cache?', 'Delete project'))) return;
-    operation.current=true; setBusy('Deleting project…');
-    try { await saveQueue.current.catch(()=>{}); await deleteProject(id);
-      if(active){mediaSaved.current=false;dirty.current=false;hasSession.current=false;vref.current?.pause();bgRef.current?.pause();setPlaying(false);setFile(null);setUrl('');setProjectId(null);resetCaps([]);setSavedExport(null);setExportResult(null);memoryCache.current={};setHomeView(true);setFullPreview(false);setExportOpen(false);window.history.replaceState(null,'',window.location.pathname+window.location.search);}
-      await refreshProjects();
-    }catch{setStorageNote('Could not delete project.');}finally{operation.current=false;setBusy('');}
+    operation.current = true; setBusy('Deleting project…');
+    try {
+      await saveQueue.current.catch(() => { }); await deleteProject(id);
+      if (active) { mediaSaved.current = false; dirty.current = false; hasSession.current = false; vref.current?.pause(); bgRef.current?.pause(); setPlaying(false); setFile(null); setUrl(''); setProjectId(null); resetCaps([]); setSavedExport(null); setExportResult(null); memoryCache.current = {}; setHomeView(true); setFullPreview(false); setExportOpen(false); window.history.replaceState(null, '', window.location.pathname + window.location.search); }
+      await refreshProjects(); notifySuccess('Project deleted successfully.');
+    } catch { setStorageNote('Could not delete project.'); } finally { operation.current = false; setBusy(''); }
   };
   const leaveProject = () => {
     if (busy || operation.current || exportLock.current) return;
@@ -612,7 +624,7 @@ export default function CaptionFrogStudio() {
       const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
       const dev = captionLang === 'hi' || exportCaps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
       const fname = dev && !FONTS[exportStyle.font].dev ? 'Hind' : exportStyle.font;
-      const exportFonts = [...new Set([...wordFonts(exportCaps,fname),...rangeFonts(exportPos),"Hind"])]; await ensureFonts(exportFonts);
+      const exportFonts = [...new Set([...wordFonts(exportCaps, fname), ...rangeFonts(exportPos), "Hind"])]; await ensureFonts(exportFonts);
       job.signal.throwIfAborted();
       const ass = buildASS(exportCaps, exportStyle, { ...exportPos, scale: exportScale }, W, H, dev, makeMeasure());
       if (DEBUG) console.log('[CaptionForge] ASS', ass);
@@ -639,7 +651,6 @@ export default function CaptionFrogStudio() {
   // ---------------- caption editing ----------------
   const ci = useMemo(() => caps.findIndex((c) => t >= c.start && t < c.end), [caps, t]);
   const [sel, setSel] = useState(-1);
-  const [wordMode, setWordMode] = useState(false);
   const [compactTimeline, setCompactTimeline] = useState(false);
   const [wordPopup, setWordPopup] = useState(false);
   const [stylePopup, setStylePopup] = useState(false);
@@ -650,7 +661,7 @@ export default function CaptionFrogStudio() {
   const wordDialog = useRef(null);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 900px)');
-    const sync = () => { setCompactTimeline(media.matches); setWordPopup(false); };
+    const sync = () => { setCompactTimeline(media.matches); };
     sync(); media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, []);
@@ -660,22 +671,23 @@ export default function CaptionFrogStudio() {
     wordDialog.current?.showModal();
     return () => { if (wordDialog.current?.open) wordDialog.current.close(); };
   }, [wordPopup]);
-  const closeWordPopup = () => { setWordPopup(false); wordTrigger.current?.focus(); };
+  const closeWordPopup = async () => { if (await ask("Close word editing? Any unsaved changes will be discarded.", "Close editor")) setWordPopup(false); };
+  const closeStylePopup = async () => { if (await ask("Close style timeline? Any unsaved changes will be discarded.", "Close editor")) setStylePopup(false); };
   const addAtPlayhead = async () => {
     const n = addAt(capsRef.current, t, dur);
     if (n === capsRef.current) { setNote('Move the playhead to a free gap of at least 0.2 seconds. Shorten adjacent captions if needed.'); setNoteDismissed(false); setNoteOpen(true); }
-    else if (await ask(`Add a new caption at ${t.toFixed(2)} seconds? A placeholder “New text” will be inserted into the free gap. You can edit it afterward.`, "Add caption")) { commit(n); setSel(n.findIndex(c => c.start === t)); }
+    else if (await ask(`Add a new caption at ${t.toFixed(2)} seconds? A placeholder “New text” will be inserted into the free gap. You can edit it afterward.`, "Add caption")) { commit(n); setSel(n.findIndex(c => c.start === t)); notifySuccess('Caption added successfully.'); }
   };
   const selectCap = (i) => { setSel(i); if (capsRef.current[i]) seek(capsRef.current[i].start); };
   const playCap = i => { const c = capsRef.current[i], v = vref.current; if (!c || !v || c.end <= c.start) return; if (clipIndex === i && !v.paused) { v.pause(); return; } setSel(i); seek(c.start); setClipIndex(i); segmentEnd.current = Math.min(c.end, Number.isFinite(v.duration) ? v.duration : c.end); v.play().catch(e => { segmentEnd.current = null; setClipIndex(null); setErr(friendlyError(e)); }); };
   const onText = (i, v) => commit(capsRef.current.map((c, j) => (j === i ? setText(c, v) : c)), 't' + i, i);
   const onTime = (i, s, e) => commit(setTimes(capsRef.current, i, s, e, dur || Infinity), 'time' + i, i);
-  const onSplit = async (i) => { if (await ask("Split this caption into two captions?", "Split")) commit(splitCap(capsRef.current, i)); };
-  const onMerge = async (i) => { if (await ask("Merge this caption with the next caption?", "Merge")) commit(mergeNext(capsRef.current, i)); };
-  const onDel = async (i) => { if (!(await ask("Remove this caption? You can undo this edit.", "Remove"))) return; commit(removeCap(capsRef.current, i)); setSel(-1); };
+  const onSplit = async (i) => { if (await ask("Split this caption into two captions?", "Split")) { const next = splitCap(capsRef.current, i); if (next !== capsRef.current) { commit(next); notifySuccess("Caption split successfully."); } } };
+  const onMerge = async (i) => { if (await ask("Merge this caption with the next caption?", "Merge")) { const next = mergeNext(capsRef.current, i); if (next !== capsRef.current) { commit(next); notifySuccess("Captions merged successfully."); } } };
+  const onDel = async (i) => { if (!(await ask("Remove this caption? You can undo this edit.", "Remove"))) return; commit(removeCap(capsRef.current, i)); setSel(-1); notifySuccess("Caption deleted."); };
   const onAdd = async (i) => {
     const next = addAfter(capsRef.current, i, dur || Infinity);
-    if (next === capsRef.current) { setNote('No free gap here. Shorten the previous caption end or move the next caption start to leave at least 0.2 seconds, then try Add again.'); setNoteDismissed(false); setNoteOpen(true); } else if (await ask("Insert a new caption after this one?", "Add caption")) { commit(next); setSel(i + 1); }
+    if (next === capsRef.current) { setNote('No free gap here. Shorten the previous caption end or move the next caption start to leave at least 0.2 seconds, then try Add again.'); setNoteDismissed(false); setNoteOpen(true); } else if (await ask("Insert a new caption after this one?", "Add caption")) { commit(next); setSel(i + 1); notifySuccess("Caption added successfully."); }
   };
   const tlBase = useRef({ g: '', s: 0, e: 0 });
   const onTl = (i, mode, d, g) => {
@@ -696,7 +708,7 @@ export default function CaptionFrogStudio() {
   const startMove = (e) => {
     if (!box.current) return;
     const r = box.current.getBoundingClientRect(), s = { px: e.clientX, py: e.clientY, ...pos };
-    trackDrag(e, (m) => setPos(p=>({ ...p, x: Math.min(100, Math.max(0, s.x + ((m.clientX - s.px) / r.width) * 100)), y: Math.min(100, Math.max(0, s.y + ((m.clientY - s.py) / r.height) * 100)) })));
+    trackDrag(e, (m) => setPos(p => ({ ...p, x: Math.min(100, Math.max(0, s.x + ((m.clientX - s.px) / r.width) * 100)), y: Math.min(100, Math.max(0, s.y + ((m.clientY - s.py) / r.height) * 100)) })));
   };
   const startResize = (e) => {
     const s = { px: e.clientX, sc: scale };
@@ -705,7 +717,7 @@ export default function CaptionFrogStudio() {
 
   const cur = caps[ci];
   const dev = captionLang === 'hi' || caps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
-  const liveStyle=styleAt(st,pos,t); const liveScale=scale*(liveStyle.rangeSize||100)/100;
+  const liveStyle = styleAt(st, pos, t); const liveScale = scale * (liveStyle.rangeSize || 100) / 100;
   const fname = dev && !FONTS[liveStyle.font].dev ? 'Hind' : liveStyle.font;
   const F = FONTS[fname];
   const fs = vh * 0.06 * (liveScale / 100);
@@ -716,7 +728,7 @@ export default function CaptionFrogStudio() {
   const upd = (k, v) => setSt((s) => ({ ...s, [k]: v }));
   const out = outSize(frame, quality, dims.w, dims.h);
   const [fontRevision, setFontRevision] = useState(0);
-  const fontKey = JSON.stringify([...new Set([...wordFonts(caps,fname),...rangeFonts(pos)])]);
+  const fontKey = JSON.stringify([...new Set([...wordFonts(caps, fname), ...rangeFonts(pos)])]);
   useEffect(() => { let alive = true; ensureFonts(JSON.parse(fontKey)).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fontKey]);
   const measure = useMemo(() => typeof document === 'undefined' ? null : makeMeasure(), []);
   const layout = useMemo(() => cur && measure ? captionLayout(shown, liveStyle, fname, F.w, out.W, out.H, liveScale, measure) : null, [cur, revealed, liveStyle, fname, F.w, out.W, out.H, liveScale, measure, fontRevision]);
@@ -771,7 +783,7 @@ export default function CaptionFrogStudio() {
     <>
       {uploadHelp && <div className="modal ux-modal" onClick={() => setUploadHelp('')}><div className="sheet" role="dialog" aria-modal="true" aria-label="Video upload help" onClick={e => e.stopPropagation()}><button type="button" className="x" aria-label="Close" onClick={() => setUploadHelp('')}>×</button><h3>Video upload help</h3><p>{uploadHelp}</p><p>Android: Open Settings → Apps → your browser → Permissions. If Photos and videos or Files is listed, allow access. Then return here.</p><p>iPhone: Open Settings → Apps → your browser. If Photos access is listed, allow access. You can also choose Browse in the file picker.</p><p>If using Instagram or another in-app browser, open this website in Chrome or Safari. Camera and microphone access are not needed for an existing video.</p><button type="button" className="btn wide" disabled={!!busy} onClick={browseVideo}>Try video upload again</button><button type="button" className="btn ghost wide" onClick={() => setUploadHelp('')}>Close</button></div></div>}
 
-      {exportOpen && <div className="modal export-modal" onClick={closeExport}>
+      {exportOpen && <div className="modal export-modal">
         <div className="sheet export-sheet" role="dialog" aria-modal="true" aria-label="Export video" onClick={e => e.stopPropagation()}>
           <button type="button" className="x export-close" onClick={closeExport} aria-label="Close export dialog" title="Close export dialog"><HeaderIcon name="close" /></button>
           <h3>{exporting ? 'Exporting video' : cachedExport ? 'Video ready' : 'Export video'}</h3>
@@ -785,7 +797,7 @@ export default function CaptionFrogStudio() {
         </div>
       </div>}
       {warningOpen && <div className="modal ux-modal" onClick={() => setWarningOpen(false)}><div className="sheet" role="dialog" aria-modal="true" aria-label="Caption warnings" onClick={e => e.stopPropagation()}><button className="x" onClick={() => setWarningOpen(false)} aria-label="Close">×</button><h3>Caption review</h3><p>Review original timing details and add missing text using the caption editor.</p><ul>{reviewWarnings.map((w, i) => <li key={i}><b>{w.text || '(empty text)'}</b> · {w.reasons.join(', ')} · {w.originalTimestamp?.map(v => Number.isFinite(v) ? v : 'unknown').join(' – ')} s{w.omitted ? ' · Not placed' : ''}</li>)}</ul><div className="review-actions"><button className="btn sm" onClick={() => { setPanel('caps'); setWarningOpen(false); }}>Review captions</button><button className="btn ghost sm" onClick={() => { setPanel('gen'); setWarningOpen(false); }}>Regenerate options</button><button className="btn ghost sm" onClick={() => { setReviewWarnings([]); setWarningOpen(false); }}>Dismiss details</button></div></div></div>}
-      {feedbackOpen && <div className="modal ux-modal" onClick={() => setFeedbackOpen(false)}><div className="sheet feedback-form cf-post-export" role="dialog" aria-modal="true" aria-label="Feedback and support" onClick={e => e.stopPropagation()}><button type="button" className="x" aria-label="Close" onClick={() => setFeedbackOpen(false)}>×</button>{feedbackSource === 'export' && downloadedExport && <><h3>Your video is ready!</h3><p className="mute">Download requested. Check your browser downloads.</p><button type="button" className="btn wide" onClick={() => save(downloadedExport.blob, downloadedExport.name)}>Download again</button></>}<div className="cf-post-grid"><form onSubmit={submitFeedback}><h3>Help us improve</h3><div className="rating-row" role="group" aria-label="Rating">{[1,2,3,4,5].map(n => <button type="button" key={n} aria-label={`${n} stars`} aria-pressed={rating === n} className={'btn ghost' + (n <= rating ? ' rated' : '')} onClick={() => setRating(n)}>★</button>)}</div><div className="cf-feedback-fields"><input className="capin" aria-label="Name (optional)" placeholder="Name (optional)" autoComplete="name" maxLength={100} value={feedbackName} onChange={e=>setFeedbackName(e.target.value)}/><input className="capin" type="tel" aria-label="Contact (optional)" placeholder="Contact (optional)" autoComplete="tel" maxLength={40} value={feedbackContact} onChange={e=>setFeedbackContact(e.target.value)}/><input className="capin" type="email" aria-label="Email (optional)" placeholder="Email (optional)" autoComplete="email" maxLength={254} value={feedbackEmail} onChange={e=>setFeedbackEmail(e.target.value)}/></div><textarea className="capin" aria-label="Suggestions" rows={2} maxLength={2000} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="Your suggestions (optional)"/><p className="mute">Optional details are sent to the CaptionFrog team with your feedback. No video or captions are included.</p><button className="btn wide" disabled={!rating || feedbackSending}>{feedbackSending ? 'Sending…' : 'Send feedback'}</button><p role="status">{feedbackStatus}</p></form>{feedbackSource === 'export' && <DonateCard title="Support CaptionFrog’s development" />}</div><button type="button" className="btn ghost wide" onClick={()=>setFeedbackOpen(false)}>{feedbackSource === 'export' ? 'Back to editing' : 'Close'}</button></div></div>}
+      {feedbackOpen && <div className="modal ux-modal"><div className="sheet feedback-form cf-post-export" role="dialog" aria-modal="true" aria-label="Feedback and support" onClick={e => e.stopPropagation()}><button type="button" className="x" aria-label="Close" onClick={() => setFeedbackOpen(false)}>×</button>{feedbackSource === 'export' && downloadedExport && <><h3>Your video is ready!</h3><p className="mute">Download requested. Check your browser downloads.</p><button type="button" className="btn wide" onClick={() => save(downloadedExport.blob, downloadedExport.name)}>Download again</button></>}<div className="cf-post-grid">{feedbackStatus === 'Thank you! Your feedback has been sent.' ? <p role="status">{feedbackStatus}</p> : <form onSubmit={submitFeedback}><h3>Help us improve</h3><div className="rating-row" role="group" aria-label="Rating">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} aria-label={`${n} stars`} aria-pressed={rating === n} className={'btn ghost' + (n <= rating ? ' rated' : '')} onClick={() => setRating(n)}>★</button>)}</div><div className="cf-feedback-fields"><input className="capin" aria-label="Name (optional)" placeholder="Name (optional)" autoComplete="name" maxLength={100} value={feedbackName} onChange={e => setFeedbackName(e.target.value)} /><input className="capin" type="tel" aria-label="Contact (optional)" placeholder="Contact (optional)" autoComplete="tel" maxLength={40} value={feedbackContact} onChange={e => setFeedbackContact(e.target.value)} /><input className="capin" type="email" aria-label="Email (optional)" placeholder="Email (optional)" autoComplete="email" maxLength={254} value={feedbackEmail} onChange={e => setFeedbackEmail(e.target.value)} /></div><textarea className="capin" aria-label="Suggestions" rows={2} maxLength={2000} value={feedback} onChange={e => setFeedback(e.target.value)} placeholder="Your suggestions (optional)" /><p className="mute">Optional details are sent to the CaptionFrog team with your feedback. No video or captions are included.</p><button className="btn wide" disabled={!rating || feedbackSending}>{feedbackSending ? 'Sending…' : 'Send feedback'}</button><p role="status">{feedbackStatus}</p></form>}{feedbackSource === 'export' && <DonateCard title="Support CaptionFrog’s development" />}</div><button type="button" className="btn ghost wide" onClick={() => setFeedbackOpen(false)}>{feedbackSource === 'export' ? 'Back to editing' : 'Close'}</button></div></div>}
 
       <DonateModal open={donate} onClose={() => setDonate(false)} />
     </>
@@ -818,13 +830,13 @@ export default function CaptionFrogStudio() {
           </div>
         </section>
         <div className="cf-stats" aria-label="Caption studio features">{[[STYLES.length, 'Caption presets', 'Ready-to-edit looks', '✦'], [Object.keys(FONTS).length, 'Font families', 'Expressive typography', 'Aa'], [ANIMS.length - 1, 'Motion effects', 'Bring words to life', '↗'], [STYLE_GROUPS.length, 'Style categories', 'Find your signature', '▦']].map(([count, label, detail, icon], i) => <article key={label} className="cf-stat-card" style={{ animationDelay: `${i * 90}ms` }}><span className="cf-stat-icon" aria-hidden="true">{icon}</span><strong>{count}</strong><span className="cf-stat-label">{label}</span><small>{detail}</small></article>)}</div>
-        <section className="local-projects"><div className="cf-section-head"><div><span className="cf-kicker">YOUR WORKSPACE</span><h2>My Projects</h2></div><span className="cf-count">{projects.length} saved</span></div><p className="mute">Up to 5 recent projects are saved on this device. Older videos and exports are removed automatically; caption cache is retained. Large videos may remain session-only.</p>{!projects.length && <div className="cf-empty"><span aria-hidden="true">▱</span><strong>Your next great video starts here.</strong><p>Choose a video above to create your first project.</p></div>}<div className="cf-project-grid">{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy} onClick={()=>removeProject(p.id)}>Delete</button></div>)}</div></section>
+        <section className="local-projects"><div className="cf-section-head"><div><span className="cf-kicker">YOUR WORKSPACE</span><h2>My Projects</h2></div><span className="cf-count">{projects.length} saved</span></div><p className="mute">Up to 5 recent projects are saved on this device. Older videos and exports are removed automatically; caption cache is retained. Large videos may remain session-only.</p>{!projects.length && <div className="cf-empty"><span aria-hidden="true">▱</span><strong>Your next great video starts here.</strong><p>Choose a video above to create your first project.</p></div>}<div className="cf-project-grid">{[...projects].sort((a, b) => b.updated - a.updated).map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong title={p.name}>{p.name}</strong><small>{(p.size / 1048576).toFixed(1)} MB · {p.hist?.cur?.length || 0} captions</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn sm" disabled={!!busy} onClick={() => resume(p.id)}>Continue</button><button className="btn ghost sm" disabled={!!busy} onClick={() => removeProject(p.id)}>Delete</button></div>)}</div></section>
         <section className="cf-library"><span className="cf-kicker">THE CAPTION COLLECTION</span><h2>Find your signature style.</h2><p>Explore {STYLES.length} editable presets across {STYLE_GROUPS.length} collections. Categories can overlap.</p><div className="cf-library-grid">{STYLE_GROUPS.map(([id, label]) => { const list = STYLES.filter(s => matchesStyleGroup(s, id)); const s = list.find(s => s.group === id) || list[0]; return <article key={id}><div className="cf-library-sample" style={{ fontFamily: `"${s.font}", sans-serif`, fontWeight: FONTS[s.font].w, color: s.c1 }}><span className={'motion-' + s.anim} style={{ background: s.box || 'transparent', WebkitTextStroke: s.sw ? `${s.sw * 10}px ${s.stroke}` : 0, paintOrder: 'stroke fill' }}>{id === 'hindi' ? 'अपनी ' : 'Make it '}<b style={{ color: s.c2 }}> {id === 'hindi' ? 'कहानी' : 'yours.'}</b></span></div><div className="cf-library-label"><strong>{label}</strong><span>{list.length} styles</span></div></article>; })}</div></section>
         <section className="cf-workflow"><span className="cf-kicker">FROM VIDEO TO READY-TO-SHARE</span><h2>Three simple steps.</h2><div>{[['01', 'Upload', 'Choose a video from your device.'], ['02', 'Create', 'Generate, translate and customize captions.'], ['03', 'Export', 'Download MP4 or SRT, with four social frame options.']].map(([n, t, d]) => <article key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div><button type="button" className="upload-cta" disabled={!!busy} onClick={e => { e.stopPropagation(); browseVideo(); }}>Start creating →</button></section>
         <section className="cf-benefits"><span className="cf-kicker">MORE THAN AUTO CAPTIONS</span><h2>Why choose CaptionFrog?</h2><p>More creative control, from the first word to the final export. A free caption studio built for creators.</p><div className="cf-benefit-grid">{[['01', 'Make every word yours', 'Edit individual words, timing, colours, outlines and motion.'], ['02', 'Speak your audience’s language', 'Generate original, Hinglish and translated captions.'], ['03', 'Create once, share anywhere', 'Export MP4 or SRT and choose a frame for your platform.'], ['04', 'Pick up where you left off', 'Resume locally saved projects on the same browser and device.'], ['05', 'Find your signature look', 'Choose from expressive typography, animated presets and dedicated Hindi caption styles.'], ['06', 'Free to create', 'Use the free editor and optionally support its development.']].map(([n, t, d]) => <article key={n}><div className="cf-benefit-icon" aria-hidden="true">{["✦", "文", "↗", "▣", "Aa", "♡"][Number(n) - 1]}</div><span className="cf-benefit-number">{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></section>
         <DonateCard />
       </main>
-      {dialogs}{confirmation}
+      {dialogs}{confirmation}{success && <div className="cf-action-success" role="status" aria-live="polite">✓ {success}</div>}
     </>
   );
 
@@ -848,16 +860,16 @@ export default function CaptionFrogStudio() {
                 {cur && layout && layout.lines.length > 0 && (
                   <div className={'cap' + (drag ? ' drag' : '')} onPointerDown={fullPreview ? undefined : startMove}
                     style={{
-                      left: `${positionAt(pos,t).x}%`, top: `${positionAt(pos,t).y}%`, width: layout.width * displayScale, height: layout.height * displayScale,
+                      left: `${positionAt(pos, t).x}%`, top: `${positionAt(pos, t).y}%`, width: layout.width * displayScale, height: layout.height * displayScale,
                       fontFamily: `'${fname}', 'Hind', sans-serif`, fontSize: layout.px * displayScale, fontWeight: F.w, lineHeight: 1.15,
                       color: liveStyle.c1, WebkitTextStroke: liveStyle.sw ? `${fs * liveStyle.sw}px ${liveStyle.stroke}` : 0, paintOrder: 'stroke fill'
                     }}>
-                    <div style={{ position: 'absolute', inset: 0, opacity: motion.opacity, transform: `translate(${(motion.dx||0)*vh*ratio}px, ${motion.dy * vh}px) scale(${motion.scale})`, background: liveStyle.box || 'transparent', borderRadius: liveStyle.box ? fs * .3 : 0 }}>
+                    <div style={{ position: 'absolute', inset: 0, opacity: motion.opacity, transform: `translate(${(motion.dx || 0) * vh * ratio}px, ${motion.dy * vh}px) scale(${motion.scale})`, background: liveStyle.box || 'transparent', borderRadius: liveStyle.box ? fs * .3 : 0 }}>
                       {layout.lines.flatMap(line => line.words.map(item => {
-                        const w = item.word, on = t >= w.s && t < w.e; const wm=individualMotion(w,liveStyle,t), d=wordDecoration(w,item.px*displayScale);
+                        const w = item.word, on = t >= w.s && t < w.e; const wm = individualMotion(w, liveStyle, t), d = wordDecoration(w, item.px * displayScale);
                         return <span key={item.index} style={{
-                          position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale + wm.dx*item.px*displayScale}px)`, top: `calc(50% + ${(line.y+(wm.dy||0)*item.px)*displayScale}px)`,
-                          transform: `translate(-50%, -50%) scale(${wm.scale})`, fontFamily: `'${item.font}', 'Hind', sans-serif`, fontWeight:item.weight, fontSize:item.px * displayScale, color: w.style?.color || (on && hl ? liveStyle.c2 : liveStyle.c1), opacity: wm.opacity*(liveStyle.dim && !on ? .6 : 1), background:d.background, padding:d.padding, border:`${d.border}px solid ${d.borderColor}`, borderRadius:d.radius,
+                          position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale + wm.dx * item.px * displayScale}px)`, top: `calc(50% + ${(line.y + (wm.dy || 0) * item.px) * displayScale}px)`,
+                          transform: `translate(-50%, -50%) scale(${wm.scale})`, fontFamily: `'${item.font}', 'Hind', sans-serif`, fontWeight: item.weight, fontSize: item.px * displayScale, color: w.style?.color || (on && hl ? liveStyle.c2 : liveStyle.c1), opacity: wm.opacity * (liveStyle.dim && !on ? .6 : 1), background: d.background, padding: d.padding, border: `${d.border}px solid ${d.borderColor}`, borderRadius: d.radius,
                           textShadow: [(w.style?.shadow ?? liveStyle.shadow) > 0 ? `0 ${fs * (w.style?.shadow ?? liveStyle.shadow)}px ${fs * (w.style?.shadow ?? liveStyle.shadow) * .6}px #0009` : '', liveStyle.glow && (liveStyle.glowStrength ?? 100) > 0 ? `0 0 ${fs * .5 * (liveStyle.glowStrength ?? 100) / 100}px ${liveStyle.c2}` : ''].filter(Boolean).join(', ') || 'none'
                         }}>{item.text}</span>;
                       }))}
@@ -875,22 +887,22 @@ export default function CaptionFrogStudio() {
               </div>
             </div>
           </div>
-          {caps.length > 0 && !compactTimeline && <><div className="cf-timeline-head"><strong>Caption timeline</strong><button className="btn ghost sm" disabled={!!busy} onClick={addAtPlayhead}>+ Add at playhead</button><button type="button" className="btn ghost sm cf-mode-toggle" aria-pressed={wordMode} aria-label={wordMode ? "Switch to sentence mode" : "Switch to word mode"} onClick={()=>setWordMode(v=>!v)}>{wordMode ? "Word mode · switch" : "Edit words · switch"}</button><button type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={()=>setStylePopup(true)}>Style timeline</button></div>{wordMode ? <WordTimeline st={liveStyle} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} /> : <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}</>}
+          {caps.length > 0 && !compactTimeline && <><div className="cf-timeline-head"><strong>Caption timeline</strong><button className="btn ghost sm" disabled={!!busy} onClick={addAtPlayhead}>+ Add at playhead</button><button ref={wordTrigger} type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={() => setWordPopup(true)}>Edit words</button><button type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={() => setStylePopup(true)}>Style timeline</button></div>{<Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} />}</>}
           {compactTimeline && caps.length > 0 && <>
             <div className="cf-compact-caption-strip"><div className="cf-compact-caption-actions" role="group" aria-label="Caption editing">
               <button type="button" className="btn ghost sm" disabled={!!busy} title="Add at playhead" aria-label="Add at playhead" onClick={addAtPlayhead}>+ Add</button>
-              <button ref={wordTrigger} type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={()=>setWordPopup(true)}>Edit words</button><button type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={()=>setStylePopup(true)}>Style timeline</button>
+              <button ref={wordTrigger} type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={() => setWordPopup(true)}>Edit words</button><button type="button" className="btn ghost sm" disabled={!!busy} aria-haspopup="dialog" onClick={() => setStylePopup(true)}>Style timeline</button>
             </div>
-            <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} /></div>
-            {wordPopup && <dialog ref={wordDialog} className="cf-word-dialog" aria-label="Edit words" onCancel={e=>{e.preventDefault();closeWordPopup();}} onClick={e=>{if(e.target===e.currentTarget)closeWordPopup();}}>
-              <div className="cf-word-dialog-body">
-                <div className="cf-word-dialog-header"><strong>Edit words</strong><button type="button" className="btn ghost sm" autoFocus onClick={closeWordPopup}>Close</button></div>
-                <WordTimeline st={liveStyle} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} disabled={!!busy} />
-              </div>
-            </dialog>}
+              <Timeline caps={caps} duration={dur} t={t} sel={sel >= 0 ? sel : ci} onSelect={setSel} onSeek={seek} onEdit={onTl} /></div>
           </>}
+          {wordPopup && <dialog ref={wordDialog} className="cf-word-dialog" aria-label="Edit words" onCancel={e => { e.preventDefault(); closeWordPopup(); }}>
+            <div className="cf-word-dialog-body">
+              <div className="cf-word-dialog-header"><strong>Edit words</strong><button type="button" className="btn ghost sm" aria-label="Close word editor" autoFocus onClick={closeWordPopup}>× Close</button></div>
+              <WordTimeline st={liveStyle} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} onSuccess={message => { notifySuccess(message); setWordPopup(false); }} disabled={!!busy} />
+            </div>
+          </dialog>}
 
-          {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e=>{e.preventDefault();setStylePopup(false);}}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" onClick={()=>setStylePopup(false)}>Close</button></div><PositionTimeline caps={caps} scale={scale} st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} expanded /></div></dialog>}
+          {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e => { e.preventDefault(); closeStylePopup(); }}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" aria-label="Close style timeline" onClick={closeStylePopup}>× Close</button></div><PositionTimeline caps={caps} scale={scale} st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} onSuccess={message => { setStylePopup(false); notifySuccess(message); }} expanded /></div></dialog>}
           {busy && (
             <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button></>}</div>
           )}
@@ -909,7 +921,7 @@ export default function CaptionFrogStudio() {
             ))}
           </div>
 
-          {panel === 'projects' && <div className="pbody"><h3>My Projects</h3><p className="mute">Projects are stored on this device. Save and return to the project library to switch videos.</p><p role="status">{storageNote || (saving ? 'Saving…' : 'Auto-save enabled for local projects')}</p>{savedExport && <div className="local-project"><div><strong>Last exported video</strong><small>{savedExport.name}</small></div><button className="btn sm" onClick={() => downloadExport(savedExport)}>Download</button></div>}{projects.map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong>{p.name}</strong><small>{p.id === projectId ? 'Current project' : `${p.hist?.cur?.length || 0} captions`}</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn ghost sm" disabled={!!busy} onClick={()=>removeProject(p.id)}>Delete</button></div>)}<button className="btn wide" disabled={!!busy} onClick={leaveProject}>Save & open project library</button></div>}
+          {panel === 'projects' && <div className="pbody"><h3>My Projects</h3><p className="mute">Projects are stored on this device. Save and return to the project library to switch videos.</p><p role="status">{storageNote || (saving ? 'Saving…' : 'Auto-save enabled for local projects')}</p>{savedExport && <div className="local-project"><div><strong>Last exported video</strong><small>{savedExport.name}</small></div><button className="btn sm" onClick={() => downloadExport(savedExport)}>Download</button></div>}{projects.map(p => <div className="local-project" key={p.id}><span className="project-symbol" aria-hidden="true">▣</span><div className="project-info"><strong>{p.name}</strong><small>{p.id === projectId ? 'Current project' : `${p.hist?.cur?.length || 0} captions`}</small><small>{p.updated ? new Date(p.updated).toLocaleString() : ""}</small><details><summary>Project ID</summary><code className="project-id">{p.id}</code></details></div><button className="btn ghost sm" disabled={!!busy} onClick={() => removeProject(p.id)}>Delete</button></div>)}<button className="btn wide" disabled={!!busy} onClick={leaveProject}>Save & open project library</button></div>}
           {panel === 'gen' && (
             <div className="pbody">
               <div className="project-status" role="status">{storageNote || (saving ? "Saving project…" : projectId ? "Local project · auto-save enabled" : "Session only · not saved")}</div><div className="lbl">Caption language</div>
@@ -929,7 +941,7 @@ export default function CaptionFrogStudio() {
                   {liveIssues.some(items => items.length) && <div className="live-review review-summary" role="status"><strong className="review-heading"><span aria-hidden="true">⚠</span> {liveIssues.filter(items => items.length).length} captions need timing review</strong><div>Check the highlighted captions below. Edit their times to resolve the warnings.</div></div>}
                   {caps.map((c, i) => (
                     <CapRow key={i} cap={c} i={i} issues={liveIssues[i]} active={i === ci || i === sel} isLast={i === caps.length - 1}
-                      clipPlaying={playing && clipIndex === i} onSelect={selectCap} onPlay={playCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} onLock={i=>commit(capsRef.current.map((c,j)=>j===i?{...c,locked:!c.locked}:c))} onUndo={() => rowStep(i, false)} onRedo={() => rowStep(i, true)} canUndo={rowAvailable(i, false)} canRedo={rowAvailable(i, true)} />
+                      clipPlaying={playing && clipIndex === i} onSelect={selectCap} onPlay={playCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} onLock={i => commit(capsRef.current.map((c, j) => j === i ? { ...c, locked: !c.locked } : c))} onUndo={() => rowStep(i, false)} onRedo={() => rowStep(i, true)} canUndo={rowAvailable(i, false)} canRedo={rowAvailable(i, true)} />
                   ))}
                 </>
               ) : <p className="mute">Generate captions first, then edit them here.</p>}
@@ -976,8 +988,8 @@ export default function CaptionFrogStudio() {
               <div className="lbl">Position X / Y (%) — or drag the caption on the video</div>
               <div className="f"><input type="number" min="0" max="100" value={Math.round(pos.x)} onChange={(e) => setPos({ ...pos, x: +e.target.value })} />
                 <input type="number" min="0" max="100" value={Math.round(pos.y)} onChange={(e) => setPos({ ...pos, y: +e.target.value })} />
-                <button className="btn ghost sm" onClick={() => setPos(p=>({...p,x:50,y:72}))}>Reset</button></div>
-              <button type="button" className="btn ghost sm" disabled={!!busy} onClick={()=>setStylePopup(true)}>Open style timeline</button><div className="lbl">Colours: text · highlight · outline{st.box ? ' · box' : ''}</div>
+                <button className="btn ghost sm" onClick={() => setPos(p => ({ ...p, x: 50, y: 72 }))}>Reset</button></div>
+              <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => setStylePopup(true)}>Open style timeline</button><div className="lbl">Colours: text · highlight · outline{st.box ? ' · box' : ''}</div>
               <div className="f">
                 <input type="color" value={st.c1} onChange={(e) => upd('c1', e.target.value)} aria-label="Text colour" />
                 <input type="color" value={st.c2} onChange={(e) => upd('c2', e.target.value)} aria-label="Highlight colour" />
@@ -1015,7 +1027,7 @@ export default function CaptionFrogStudio() {
           )}
         </section>
       </div>
-      {dialogs}{confirmation}
+      {dialogs}{confirmation}{success && <div className="cf-action-success" role="status" aria-live="polite">✓ {success}</div>}
     </>
   );
 }
