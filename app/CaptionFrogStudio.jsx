@@ -890,7 +890,7 @@ export default function CaptionFrogStudio() {
             </dialog>}
           </>}
 
-          {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e=>{e.preventDefault();setStylePopup(false);}}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" onClick={()=>setStylePopup(false)}>Close</button></div><PositionTimeline st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} expanded /></div></dialog>}
+          {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e=>{e.preventDefault();setStylePopup(false);}}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" onClick={()=>setStylePopup(false)}>Close</button></div><PositionTimeline caps={caps} scale={scale} st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} expanded /></div></dialog>}
           {busy && (
             <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button></>}</div>
           )}

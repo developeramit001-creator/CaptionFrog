@@ -6019,3 +6019,5 @@ html[data-theme='dark'] .live-review,
 .cf-confirm-dialog button { min-height:40px; }
 @keyframes cf-shake-preview { 0%,100% {transform:translateX(0)} 20%,60% {transform:translateX(-4px)} 40%,80% {transform:translateX(4px)} }
 .motion-choice:is(.on,:hover,:focus-visible) .motion-shake,.live-motion.is-playing .motion-shake { animation:cf-shake-preview .3s ease both; }
+
+.cf-range-live{margin:8px 0;overflow:hidden}.cf-range-live .cf-range-stage{display:flex;align-items:center;justify-content:center;min-height:96px;max-height:180px;overflow:auto;padding:12px;box-sizing:border-box}.cf-range-live .cf-range-stage span{max-width:100%;overflow-wrap:anywhere}.cf-range-live button{margin:4px 0}.cf-range-live small:last-child{margin:4px 0 0}@media(max-width:600px){.cf-range-live .cf-range-stage{min-height:72px;max-height:130px;padding:8px}}
