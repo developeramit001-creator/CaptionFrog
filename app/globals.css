@@ -6614,3 +6614,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
   .cf-home .cf-library .style-filters, .panel .style-body .style-filters { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden; height: auto !important; max-height: none !important; gap: 8px; padding-bottom: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cf-home .cf-library .style-filters .tab, .panel .style-body .style-filters .tab { flex: 0 0 auto !important; white-space: nowrap; }
 }
+
+/* Timeline: blue marks the playing caption; red is kept for captions that need review */
+.timeline .tlb, .tlb { background: #64748b3d; box-shadow: inset 0 0 0 1px #64748b8c; }
+.timeline .tlb.on, .tlb.on { background: #2563eb; color: #fff; box-shadow: inset 0 0 0 2px #93c5fd; }
+.cf-check { border: 0; padding: 0; background: transparent; color: inherit; width: min(420px, 92vw); }
+.cf-check::backdrop { background: #0009; }
+.cf-check .sheet { width: 100%; box-sizing: border-box; margin: 0; }

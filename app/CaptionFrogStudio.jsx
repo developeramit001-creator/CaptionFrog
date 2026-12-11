@@ -234,8 +234,8 @@ export default function CaptionFrogStudio() {
   const [errorDismissed, setErrorDismissed] = useState(false);
   const [reviewDismissed, setReviewDismissed] = useState(false);
   const [reviewWarnings, setReviewWarnings] = useState([]);
-  useEffect(() => { setNoteDismissed(false); setNoteOpen(false); }, [note]);
-  useEffect(() => { setErrorDismissed(false); setErrorOpen(false); }, [err]);
+  useEffect(() => { setNoteDismissed(false); setNoteOpen(/free gap/i.test(note)); }, [note]);
+  useEffect(() => { setErrorDismissed(false); setErrorOpen(Boolean(err) && !exportOpen); }, [err]);
   useEffect(() => { setReviewDismissed(false); }, [reviewWarnings]);
   const [t, setT] = useState(0);
   const [vh, setVh] = useState(400);
