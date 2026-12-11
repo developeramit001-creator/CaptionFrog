@@ -6589,3 +6589,28 @@ html[data-theme='dark'] .live-review,
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
+
+/* Home typography, features link and features page */
+.cf-home h1 em, .cf-features h1 em { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.01em; }
+.cf-home h1, .cf-home h2, .cf-features h1, .cf-features h2 { font-family: Manrope, system-ui, sans-serif; font-weight: 800; letter-spacing: -0.035em; text-wrap: balance; }
+.cf-home p { line-height: 1.65; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.cf-brand-link { color: inherit; text-decoration: none; }
+.cf-feature-bar { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; margin-bottom: 18px; }
+.cf-feature-bar > * { flex: 0 0 auto; white-space: nowrap; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 600; color: inherit; text-decoration: none; }
+.cf-feature-bar > a { border-color: var(--acc); }
+.cf-features { max-width: 1080px; margin: 0 auto; padding: 36px 18px 60px; }
+.cf-features h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.08; margin: 10px 0 30px; }
+.cf-features h2 { font-size: 20px; margin: 30px 0 12px; }
+.cf-features h3 { font-size: 15px; margin: 0 0 6px; }
+.cf-features p { margin: 0; color: var(--mute); line-height: 1.6; }
+.cf-feat-kicker { color: var(--acc); font-size: 11px; font-weight: 800; letter-spacing: 0.14em; }
+.cf-feat-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.cf-feat-grid article { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
+.cf-features .cf-feat-cta { margin-top: 30px; }
+
+/* Phone and tablet: categories stay in one swipeable row */
+@media (max-width: 900px) {
+  .cf-home .cf-library .style-filters, .panel .style-body .style-filters { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden; height: auto !important; max-height: none !important; gap: 8px; padding-bottom: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .cf-home .cf-library .style-filters .tab, .panel .style-body .style-filters .tab { flex: 0 0 auto !important; white-space: nowrap; }
+}
