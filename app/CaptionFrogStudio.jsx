@@ -125,6 +125,7 @@ const save = (blob, name) => {
   try { a.click(); } finally { a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
 };
 const friendlyError = e => {
+  if (e.retryAfter) return `Please try again in ${e.retryAfter} seconds. Your video remains available in this session.`;
   if (['NotAllowedError', 'SecurityError'].includes(e.name)) return 'Browser access blocked. Check site permissions and retry.';
   if (e.name === 'EncodingError' || e.name === 'NotSupportedError') return 'Cannot decode this video/audio format. Try an MP4 with H.264 video and AAC audio.';
   if (e.name === 'NotReadableError') return 'Cannot read the file. Copy it to a local folder and select it again.';
@@ -735,10 +736,19 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const toggle = () => { segmentEnd.current = null; setClipIndex(null); const v = vref.current; if (!v) return; if (v.paused) v.play().catch(e => setErr(friendlyError(e))); else v.pause(); };
 
   // ---------------- caption generation (Gemini logic unchanged; server-managed key) ----------------
+  useEffect(() => {
+    const online = () => setErr(previous => /^(You are offline|Connection interrupted)/.test(previous) ? '' : previous);
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, []);
   async function generate() {
     if (!file || busy || operation.current || exportLock.current) return;
-    if (caps.length && !(await ask('Apply selected language? Locked captions keep their text and timing; unlocked captions may be replaced.', 'Apply language'))) return;
-    operation.current = true; setBusy('Preparing captions…');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { setErr('You are offline. Reconnect and try again. Your video remains available in this session.'); return; }
+    operation.current = true;
+    try {
+      if (caps.length && !(await ask('Apply selected language? Locked captions keep their text and timing; unlocked captions may be replaced.', 'Apply language'))) { operation.current = false; return; }
+    } catch (e) { operation.current = false; setErr(friendlyError(e)); return; }
+    setBusy('Preparing captions…');
     setErr(''); setNote(''); setProg(0);
     try {
       let cache = memoryCache.current;
@@ -780,7 +790,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
             } finally { reader.releaseLock(); }
           } else j = await r.json().catch(() => ({}));
           if (!j || status >= 400 || !j.success) {
-            throw new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.'));
+            throw Object.assign(new Error(j?.error || (status === 413 ? 'Upload too large. Try a shorter video.' : 'Caption request interrupted. Check your connection and retry.')), { retryAfter: j?.retryAfter });
           }
         }
         j = { ...j, duration }; delete j.debug; cache.original = j; await storeCache();
@@ -812,7 +822,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       seek(0);
     } catch (e) {
       console.error('[Caption generation]', e);
-      setErr(friendlyError(e));
+      setErr(!navigator.onLine ? 'Connection interrupted. Reconnect and try again. Your video remains available in this session.' : friendlyError(e));
     } finally { operation.current = false; setBusy(''); }
   }
 

@@ -1,3 +1,4 @@
+import { guard } from '../../../lib/api-guard';
 import { normalizeDeepgram } from '../../../lib/deepgram-normalize';
 import { GoogleGenAI } from '@google/genai';
 import { toHinglishFull } from '../../../lib/translit';
@@ -199,6 +200,8 @@ async function run(req, progress) {
 
 // Keep the original JSON API for existing clients; opt-in NDJSON provides live stages.
 export async function POST(req) {
+  const blocked = await guard(req, 'caption');
+  if (blocked) return blocked;
   if (req.headers.get('x-caption-stream') !== '1') return run(req, () => { });
   const encoder = new TextEncoder();
   let cancelled = false;

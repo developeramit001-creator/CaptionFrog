@@ -1,3 +1,4 @@
+import { guard } from '../../../lib/api-guard';
 import { GoogleGenAI } from '@google/genai';
 import { isTarget } from '../../../lib/languages';
 import { convert } from '../../../lib/convert-hinglish';
@@ -7,6 +8,8 @@ export const maxDuration = 300;
 const error = (message, status = 400) => Response.json({ error: message }, { status });
 
 export async function POST(req) {
+  const blocked = await guard(req, 'translation');
+  if (blocked) return blocked;
   try {
     const { target, words, segments } = await req.json();
     if (!isTarget(target) || target === 'original') return error('Invalid translation language.');

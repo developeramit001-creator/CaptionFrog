@@ -1,3 +1,4 @@
+import { guard } from '../../../lib/api-guard';
 
 export const runtime = 'nodejs';
 
@@ -84,6 +85,8 @@ function validOrigin(req) {
 // =====================================================
 
 export async function POST(req) {
+  const blocked = await guard(req, 'caption');
+  if (blocked) return blocked;
   const headers = {
     'Cache-Control': 'no-store'
   };
