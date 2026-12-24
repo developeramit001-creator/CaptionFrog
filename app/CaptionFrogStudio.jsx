@@ -1114,8 +1114,8 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const startBox = side => e => {
     if (!box.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const r = box.current.getBoundingClientRect();
-    const s = { px: e.clientX, py: e.clientY, w: hereWidth }, a = (pos.r || 0) * Math.PI / 180;
-    trackDrag(e, m => setHereWidth(Math.round(Math.min(95, Math.max(25, s.w + side * ((m.clientX - s.px) * Math.cos(a) + (m.clientY - s.py) * Math.sin(a)) / r.width * 200)))));
+    const s = { px: e.clientX, w: pos.w || 75 };
+    trackDrag(e, m => setPos(p => ({ ...p, w: Math.round(Math.min(95, Math.max(25, s.w + side * (m.clientX - s.px) / r.width * 200))) })));
   };
 
   const cur = caps[ci];
@@ -1142,21 +1142,8 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const fontKey = JSON.stringify([...new Set([...wordFonts(caps, fname), ...rangeFonts(pos)])]);
   useEffect(() => { let alive = true; ensureFonts(JSON.parse(fontKey)).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fontKey]);
   const measure = useMemo(() => typeof document === 'undefined' ? null : makeMeasure(), []);
-  const layout = useMemo(() => cur && measure ? captionLayout(shown, { ...liveStyle, boxW: widthAt(pos, t) }, fname, F.w, out.W, out.H, liveScale, measure) : null, [cur, revealed, liveStyle, pos, t, fname, F.w, out.W, out.H, liveScale, measure, fontRevision]);
-  const setCaptionWidth = (indices, w) => commit(caps.map((c, i) => indices.includes(i) ? { ...c, words: c.words.map(v => ({ ...v, style: { ...v.style, boxW: w } })) } : c), 'width' + indices.join('-'));
-  // The width in force on screen: this caption's own, else the timeline range, else the video-wide one.
-  const ownWidth = cur?.words.find(v => v.style?.boxW)?.style.boxW;
-  const hereWidth = ownWidth || widthAt(pos, t);
-  const setHereWidth = w => {
-    if (ownWidth) setCaptionWidth([ci], w);
-    else if ((pos.ranges || []).some(r => r.w && t >= r.start && t < r.end)) setPos(p => ({ ...p, ranges: p.ranges.map(r => r.w && t >= r.start && t < r.end ? { ...r, w } : r) }));
-    else setPos(p => ({ ...p, w }));
-  };
-  const startRotate = e => {
-    const b = e.currentTarget.parentElement.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-    trackDrag(e, m => { const deg = Math.round(Math.atan2(m.clientY - cy, m.clientX - cx) * 180 / Math.PI + 90); const d = deg > 180 ? deg - 360 : deg; setPos(p => ({ ...p, r: Math.abs(d) < 4 ? 0 : d })); });
-  };
-  const capWidth = { setCaps: setCaptionWidth, w: pos.w || 75, setW: w => setPos(p => ({ ...p, w })), ratio: .06 * liveScale / 100 * out.H / out.W };
+  const layout = useMemo(() => cur && measure ? captionLayout(shown, { ...liveStyle, boxW: pos.w }, fname, F.w, out.W, out.H, liveScale, measure) : null, [cur, revealed, liveStyle, pos.w, fname, F.w, out.W, out.H, liveScale, measure, fontRevision]);
+  const capWidth = { w: pos.w || 75, setW: w => setPos(p => ({ ...p, w })), ratio: .06 * liveScale / 100 * out.H / out.W };
   const displayScale = vh / out.H;
   const motion = captionMotion(liveStyle.anim, cur ? t - cur.start : 0);
 
@@ -1393,12 +1380,11 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       <label className="lbl" htmlFor="caption-word-gap">Word spacing {(st.wordGap ?? 100) - 100}%</label><input id="caption-word-gap" type="range" min="-100" max="100" step="5" value={(st.wordGap ?? 100) - 100} onChange={e => upd('wordGap', 100 + +e.target.value)} />
       <label className="lbl" htmlFor="caption-line-gap">Line spacing {(st.lineGap ?? 100) - 100}%</label><input id="caption-line-gap" type="range" min="-100" max="100" step="5" value={(st.lineGap ?? 100) - 100} onChange={e => upd('lineGap', 100 + +e.target.value)} />
       <div className="lbl">Position X / Y (%) — or drag the caption on the video</div>
-      <label className="cf-boxw">Rotate: {pos.r || 0}°<input type="range" min="-45" max="45" value={pos.r || 0} onChange={e => { const r = +e.target.value; setPos(p => ({ ...p, r })); }} /></label>
       <div className="cf-boxw" role="group" aria-label="Caption width"><span className="lbl">Caption width</span><div>{[[55, 'Narrow'], [75, 'Medium'], [90, 'Wide']].map(([w, n]) => <button type="button" key={w} className="btn ghost sm" aria-pressed={(pos.w || 75) === w} onClick={() => setPos(p => ({ ...p, w }))}>{n}</button>)}</div></div>
       <div className="f"><input type="number" min="0" max="100" value={Math.round(pos.x)} onChange={(e) => setPos({ ...pos, x: +e.target.value })} />
         <input type="number" min="0" max="100" value={Math.round(pos.y)} onChange={(e) => setPos({ ...pos, y: +e.target.value })} />
         <button className="btn ghost sm" onClick={async () => { if (await ask('Move the caption back to the default position (X 50%, Y 72%)? Position ranges in the style timeline are not changed.', 'Reset position')) { setPos(p => ({ ...p, x: 50, y: 72 })); toast('Caption position reset'); } }}>Reset</button></div>
-      <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => setStylePopup(true)}>Open style timeline</button><div className="lbl">Colours: text · highlight · outline{st.box ? ' · box' : ''}</div>
+      <button type="button" className="btn ghost sm cf-open-style-timeline" disabled={!!busy} onClick={() => setStylePopup(true)}>Open style timeline</button><div className="lbl">Colours: text · highlight · outline{st.box ? ' · box' : ''}</div>
       <div className="f cf-colors">
         <ColorField showLabel value={st.c1} onChange={(v) => upd('c1', v)} label="Text colour" />
         <ColorField showLabel value={st.c2} onChange={(v) => upd('c2', v)} label="Highlight colour" />
@@ -1463,10 +1449,9 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
                   onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); segmentEnd.current = null; setClipIndex(null); }} />
                 {seekNotice && <div key={seekNotice.id} className={"seek-feedback " + (seekNotice.action ? "seek-center" : seekNotice.side < 0 ? "seek-left" : "seek-right")} role="status"><HeaderIcon name={seekNotice.action || (seekNotice.side < 0 ? "undo" : "redo")} />{!seekNotice.action && <span>{seekNotice.side < 0 ? "−10s" : "+10s"}</span>}</div>}
                 {!fullPreview && cur && layout && layout.lines.length > 0 && (
-                  <div className={'cf-capbox' + (drag ? ' on' : '') + (playing ? ' playing' : '')} style={{ left: positionAt(pos, t).x + '%', top: positionAt(pos, t).y + '%', width: hereWidth + '%', transform: `translate(-50%, -50%) rotate(${pos.r || 0}deg)`, height: Math.min(90, Math.max(8, layout.height / out.H * 100)) + '%' }}>
+                  <div className={'cf-capbox' + (drag ? ' on' : '') + (playing ? ' playing' : '')} style={{ left: positionAt(pos, t).x + '%', top: positionAt(pos, t).y + '%', width: (pos.w || 75) + '%', height: Math.min(90, Math.max(8, layout.height / out.H * 100)) + '%' }}>
                     {[-1, 1].map(side => <span key={side} className={'cf-capbox-handle ' + (side < 0 ? 'left' : 'right')} title="Drag to set caption width" onPointerDown={startBox(side)} />)}
-                    <i className="cf-capbox-rotate" title="Drag to rotate caption" onPointerDown={startRotate} />
-                    {drag && <b>{hereWidth}% · {pos.r || 0}°</b>}
+                    {drag && <b>{pos.w || 75}%</b>}
                   </div>
                 )}
                 {cur && layout && layout.lines.length > 0 && (
@@ -1482,7 +1467,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
                         const w = item.word, on = t >= w.s && t < w.e; const wm = individualMotion(w, liveStyle, t), d = wordDecoration(w, item.px * displayScale, liveStyle, on);
                         return <span key={item.index} style={{
                           position: 'absolute', whiteSpace: 'pre', left: `calc(50% + ${item.x * displayScale + wm.dx * item.px * displayScale}px)`, top: `calc(50% + ${(line.y + (wm.dy || 0) * item.px) * displayScale}px)`,
-                          transform: `translate(-50%, -50%) scale(${wm.scale}) rotate(${w.style?.rotate || 0}deg)`, fontFamily: `'${item.font}', 'Hind', sans-serif`, fontWeight: item.weight, ...wordFxCss(wordFx(w, liveStyle), item.px * displayScale), fontSize: item.px * displayScale, color: w.style?.color || (on && hl ? liveStyle.c2 : liveStyle.c1), opacity: wm.opacity * (liveStyle.dim && !on ? .6 : 1), background: d.background, padding: d.padding, border: `${d.border}px solid ${d.borderColor}`, borderRadius: d.radius,
+                          transform: `translate(-50%, -50%) scale(${wm.scale})`, fontFamily: `'${item.font}', 'Hind', sans-serif`, fontWeight: item.weight, ...wordFxCss(wordFx(w, liveStyle), item.px * displayScale), fontSize: item.px * displayScale, color: w.style?.color || (on && hl ? liveStyle.c2 : liveStyle.c1), opacity: wm.opacity * (liveStyle.dim && !on ? .6 : 1), background: d.background, padding: d.padding, border: `${d.border}px solid ${d.borderColor}`, borderRadius: d.radius,
                           textShadow: [(w.style?.shadow ?? liveStyle.shadow) > 0 ? `0 ${fs * (w.style?.shadow ?? liveStyle.shadow)}px ${fs * (w.style?.shadow ?? liveStyle.shadow) * .6}px #0009` : '', liveStyle.glow && (liveStyle.glowStrength ?? 100) > 0 ? `0 0 ${fs * .5 * (liveStyle.glowStrength ?? 100) / 100}px ${liveStyle.c2}` : ''].filter(Boolean).join(', ') || 'none'
                         }}>{item.text}</span>;
                       }))}
@@ -1516,14 +1501,14 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
           {capModal !== null && caps[capModal] && <dialog className="cf-word-dialog cf-cap-modal" aria-label="Edit caption" ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => { e.preventDefault(); setCapModal(null); }}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Edit caption</strong><button type="button" className="btn ghost sm" onClick={() => setCapModal(null)}>× Close</button></div><CapRow cap={caps[capModal]} key={capModal} i={capModal} issues={liveIssues[capModal]} active isLast={capModal === caps.length - 1}
             clipPlaying={playing && clipIndex === capModal} onSelect={selectCap} onPlay={playCap} onText={onText} onTime={onTime} onSplit={onSplit} onMerge={onMerge} onDel={onDel} onAdd={onAdd} onLock={async i => { const locked = !!capsRef.current[capModal]?.locked; if (!(await ask(locked ? 'Unlock this caption? It can be replaced the next time you regenerate captions.' : 'Lock this caption? Regenerating captions will keep its text and timing.', locked ? 'Unlock' : 'Lock'))) return; commit(capsRef.current.map((c, j) => j === i ? { ...c, locked: !c.locked } : c)); toast(locked ? 'Caption unlocked.' : 'Caption locked.'); }} onUndo={() => { if (rowAvailable(capModal, false)) { rowStep(capModal, false); toast('Undo done.', 'info'); } }} onRedo={() => { if (rowAvailable(capModal, true)) { rowStep(capModal, true); toast('Redo done.', 'info'); } }} canUndo={rowAvailable(capModal, false)} canRedo={rowAvailable(capModal, true)} /></div></dialog>}
           <CaptionWidth.Provider value={capWidth}>
-          {wordPopup && <dialog ref={wordDialog} className="cf-word-dialog" aria-label="Edit words" onCancel={e => { e.preventDefault(); closeWordPopup(); }}>
-            <div className="cf-word-dialog-body">
-              <div className="cf-word-dialog-header"><strong>Edit words</strong><button type="button" className="btn ghost sm" aria-label="Close word editor" autoFocus onClick={closeWordPopup}>× Close</button></div>
-              {success && <div className="cf-action-success cf-dialog-success" role="status">✓ {success}</div>}<WordTimeline st={liveStyle} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} onOpenCaption={(a, b) => { setWordPopup(false); openCap(a, b); }} onSuccess={(message, keepOpen) => { notifySuccess(message); if (!keepOpen) setWordPopup(false); }} disabled={!!busy} />
-            </div>
-          </dialog>}
+            {wordPopup && <dialog ref={wordDialog} className="cf-word-dialog" aria-label="Edit words" onCancel={e => { e.preventDefault(); closeWordPopup(); }}>
+              <div className="cf-word-dialog-body">
+                <div className="cf-word-dialog-header"><strong>Edit words</strong><button type="button" className="btn ghost sm" aria-label="Close word editor" autoFocus onClick={closeWordPopup}>× Close</button></div>
+                {success && <div className="cf-action-success cf-dialog-success" role="status">✓ {success}</div>}<WordTimeline st={liveStyle} fname={fname} key={projectId || file?.name} caps={caps} duration={dur} t={t} onSeek={seek} onCommit={commit} onOpenCaption={(a, b) => { setWordPopup(false); openCap(a, b); }} onSuccess={(message, keepOpen) => { notifySuccess(message); if (!keepOpen) setWordPopup(false); }} disabled={!!busy} />
+              </div>
+            </dialog>}
 
-          {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e => { e.preventDefault(); closeStylePopup(); }}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" aria-label="Close style timeline" onClick={closeStylePopup}>× Close</button></div>{success && <div className="cf-action-success cf-dialog-success" role="status">✓ {success}</div>}<PositionTimeline caps={caps} scale={scale} st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} onCommit={commit} onSuccess={(message, keepOpen) => { if (!keepOpen) setStylePopup(false); notifySuccess(message); }} expanded /></div></dialog>}
+            {stylePopup && <dialog ref={styleDialog} className="cf-word-dialog cf-style-dialog" aria-label="Caption style timeline" onCancel={e => { e.preventDefault(); closeStylePopup(); }}><div className="cf-word-dialog-body"><div className="cf-word-dialog-header"><strong>Caption style timeline</strong><button type="button" className="btn ghost sm" aria-label="Close style timeline" onClick={closeStylePopup}>× Close</button></div>{success && <div className="cf-action-success cf-dialog-success" role="status">✓ {success}</div>}<PositionTimeline caps={caps} scale={scale} st={st} pos={pos} setPos={setPos} t={t} duration={dur} disabled={!!busy} onCommit={commit} onSuccess={(message, keepOpen) => { if (!keepOpen) setStylePopup(false); notifySuccess(message); }} expanded /></div></dialog>}
           </CaptionWidth.Provider>
           {busy && (
             <div className="busy" role="status" aria-live="polite"><div className="mute">{busy}</div><div className="bar"><i style={{ width: `${prog * 100}%` }} /></div>{exporting && <><ExportProgressWarning /><button type="button" className="btn ghost sm export-cancel" disabled={exportCancelling || !exportJob.current} onClick={cancelExport}>{exportCancelling ? "Cancelling…" : "Cancel export"}</button></>}</div>

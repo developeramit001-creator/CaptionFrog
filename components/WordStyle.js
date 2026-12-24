@@ -15,7 +15,7 @@ export const BASE_DRAFT = { color: '', font: '', size: 100, shadow: null, textCa
 
 export const toWordStyle = d => ({
     ...Object.fromEntries(['animation', 'background', 'borderColor', 'borderWidth', 'padding', 'radius'].map(k => [k, d[k]])),
-    color: d.color || undefined, font: d.font || undefined, size: Number(d.size) || 100, rotate: Number(d.rotate) || 0,
+    color: d.color || undefined, font: d.font || undefined, size: Number(d.size) || 100,
     shadow: d.shadow ?? undefined, textCase: d.textCase || undefined,
     italic: d.italic, underline: d.underline, strike: d.strike, spacing: d.spacing, gap: d.gap, lineGap: d.lineGap,
     pmA: d.pmA, pmB: d.pmB, pmArt: d.pmArt, emoji: d.emoji, emojiSize: d.emojiSize, emojiPos: d.emojiPos, emojiColor: d.emojiColor
@@ -41,7 +41,7 @@ export function WordStylePanel({ draft, update, st, hindi }) {
     const [ask, confirmation] = useConfirm();
     const set = (k, v) => update({ ...draft, [k]: v });
     const shadow = draft.shadow ?? st.shadow ?? 0, spacing = draft.spacing ?? st.spacing ?? 0;
-    const RESET = { animation: '', background: '', borderWidth: 0, borderColor: '', padding: 0, radius: 0, color: '', font: '', size: 100, shadow: null, textCase: '', italic: undefined, underline: undefined, strike: undefined, spacing: undefined, gap: undefined, lineGap: undefined, pmA: undefined, pmB: undefined, pmArt: undefined, emoji: undefined, emojiSize: undefined, emojiPos: undefined, emojiColor: undefined };
+    const RESET = { wordWidth: 100, rotate: 0, animation: '', background: '', borderWidth: 0, borderColor: '', padding: 0, radius: 0, color: '', font: '', size: 100, shadow: null, textCase: '', italic: undefined, underline: undefined, strike: undefined, spacing: undefined, gap: undefined, lineGap: undefined, pmA: undefined, pmB: undefined, pmArt: undefined, emoji: undefined, emojiSize: undefined, emojiPos: undefined, emojiColor: undefined };
     const custom = Object.keys(RESET).some(k => { const v = draft[k]; return v !== undefined && v !== null && v !== '' && v !== RESET[k]; });
     const gap = draft.gap ?? st.wordGap ?? 100;
     return (
@@ -58,7 +58,6 @@ export function WordStylePanel({ draft, update, st, hindi }) {
                 <div className="cf-field"><span className="cf-field-label">Font</span><VisualPicker kind="font" label="Font" value={draft.font || ''} onPick={v => set('font', v)} hindi={hindi} /></div>
                 <Field label="Text case"><select className="capin" value={draft.textCase || ''} onChange={e => set('textCase', e.target.value)}><option value="">Caption default</option><option value="original">Original</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option></select></Field>
                 <Field label={`Size (${draft.size || 100}%)`}><input type="range" min="50" max="200" step="5" value={draft.size || 100} onChange={e => set('size', +e.target.value)} /></Field>
-<Field label={`Rotate (${draft.rotate || 0}°)`}><input type="range" min="-180" max="180" step="5" value={draft.rotate || 0} onChange={e => set('rotate', +e.target.value)} /></Field>
                 <Field label={`Letter spacing (${spacing}%)`}><input type="range" min="-100" max="100" value={spacing} onChange={e => set('spacing', +e.target.value)} /></Field>
                 <Field label={`Word spacing (${gap - 100}%)`}><input type="range" min="-100" max="100" step="5" value={gap - 100} onChange={e => set('gap', 100 + +e.target.value)} /></Field>
                 <Field label={`Line spacing (${(draft.lineGap ?? st.lineGap ?? 100) - 100}%)`}><input type="range" min="-100" max="100" step="5" value={(draft.lineGap ?? st.lineGap ?? 100) - 100} onChange={e => set('lineGap', 100 + +e.target.value)} /></Field>
@@ -85,7 +84,7 @@ export function WordStylePanel({ draft, update, st, hindi }) {
 const LOOP_MS = 2800, MOTION_AT = .45;
 // The video's caption width, shared with the Edit words and Style timeline previews.
 export const CaptionWidth = createContext(null);
-const clampW = w => Math.round(Math.min(95, Math.max(25, w)));
+const clampW = w => Math.round(Math.min(100, Math.max(0, w)));
 
 function WidthBox({ children }) {
     const cap = useContext(CaptionWidth);
@@ -103,17 +102,17 @@ function WidthBox({ children }) {
         e.preventDefault(); e.stopPropagation();
         const el = e.currentTarget, x = e.clientX, start = cap.w, full = screen.current.getBoundingClientRect().width;
         el.setPointerCapture(e.pointerId);
-        const move = m => cap.setW(clampW(start + side * (m.clientX - x) / full * 200));
-        const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
-        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+        const move = m => { if (m.pointerId === e.pointerId && full > 0) cap.setW(clampW(start + side * (m.clientX - x) / full * 200)); };
+        const up = m => { if (m.pointerId !== e.pointerId) return; el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('lostpointercapture', up); };
+        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     };
     return (<>
-        <div className="cf-wbox-tools" role="group" aria-label="Caption width">
-            <small>Width {cap.w}% · {cap.label || 'all captions'}</small>
+        <div className="cf-wbox-tools" role="group" aria-label="Caption width for all captions">
+            <small>Width {cap.w}% · all captions</small>
             {[[55, 'Narrow'], [75, 'Medium'], [90, 'Wide']].map(([w, n]) => <button type="button" key={w} className="btn ghost sm" aria-pressed={cap.w === w} onClick={() => cap.setW(w)}>{n}</button>)}
         </div>
         <div className="cf-wbox-screen" ref={screen}>
-            <div className="cf-wbox" style={{ width: `${cap.w}%` }}>
+            <div className="cf-wbox" style={{ width: `${Math.max(1, cap.wordOnly ? 100 : cap.w)}%` }}>
                 {[-1, 1].map(side => <span key={side} className={'cf-wbox-handle ' + (side < 0 ? 'left' : 'right')} title="Drag to set caption width" onPointerDown={drag(side)} />)}
                 <div className="cf-wbox-rows">{children(screenW ? Math.max(12, Math.min(30, screenW * cap.ratio)) : 22)}</div>
             </div>
@@ -141,7 +140,7 @@ export function WordsPreview({ rows, more = 0, label, empty, st, fname }) {
                         const m = w.on ? individualMotion({ s: MOTION_AT, e: 2.8, style: ws.style }, st, Math.max(elapsed, MOTION_AT)) : { scale: 1, opacity: 1, dx: 0, dy: 0 };
                         const d = wordDecoration(ws, size, st, w.on), sh = ws.style.shadow ?? st.shadow ?? 0;
                         const width = Math.max(size,wordText(ws,st).length*size*.55), art = w.on ? wordArtShapes(ws,st,Math.max(0,elapsed-MOTION_AT),0,0,width,size*1.15,size) : [];
-                        return <span key={k} style={{ display: 'inline-block', position: 'relative', isolation: 'isolate', marginLeft: k ? `${.25 * Math.max(0, Math.min(400, Number(w.style?.gap ?? st.wordGap ?? 100))) / 100}em` : 0, fontFamily: `"${font}", Hind, sans-serif`, fontWeight: FONTS[font]?.w, ...wordFxCss(wordFx(ws, st), size), fontSize: size, color: ws.style.color || (w.on ? st.c2 : st.c1), opacity: (w.on ? 1 : .5) * (m.opacity ?? 1), transform: `translate(${(m.dx || 0) * size}px,${(m.dy || 0) * size}px) scale(${m.scale}) rotate(${w.style?.rotate || 0}deg)`, background: d.background, padding: d.padding, border: `${d.border}px solid ${d.borderColor}`, borderRadius: d.radius, WebkitTextStroke: st.sw ? `${size * st.sw}px ${st.stroke}` : undefined, paintOrder: 'stroke fill', textShadow: sh ? `0 ${size * sh}px ${size * sh * .6}px #0009` : 'none', outline: w.on ? '1px dashed #ffffff88' : undefined, outlineOffset: 3 }}>{art.length>0 && <svg aria-hidden="true" viewBox={`${-width/2} ${-size*.575} ${width} ${size*1.15}`} style={{position:'absolute',inset:0,width:'100%',height:'100%',overflow:'visible',zIndex:-1,pointerEvents:'none'}}>{art.map((a,j)=><polygon key={j} points={a.points.map(p=>p.join(',')).join(' ')} fill={a.color} opacity={a.opacity}/>)}</svg>}{wordText(ws, st)}</span>;
+                        return <span key={k} style={{ display: 'inline-block', position: 'relative', isolation: 'isolate', marginLeft: k ? `${.25 * Math.max(0, Math.min(400, Number(w.style?.gap ?? st.wordGap ?? 100))) / 100}em` : 0, fontFamily: `"${font}", Hind, sans-serif`, fontWeight: FONTS[font]?.w, ...wordFxCss(wordFx(ws, st), size), fontSize: size, color: ws.style.color || (w.on ? st.c2 : st.c1), opacity: (w.on ? 1 : .5) * (m.opacity ?? 1), transform: `translate(${(m.dx || 0) * size}px,${(m.dy || 0) * size}px) scale(${m.scale})`, background: d.background, padding: d.padding, border: `${d.border}px solid ${d.borderColor}`, borderRadius: d.radius, WebkitTextStroke: st.sw ? `${size * st.sw}px ${st.stroke}` : undefined, paintOrder: 'stroke fill', textShadow: sh ? `0 ${size * sh}px ${size * sh * .6}px #0009` : 'none', outline: w.on ? '1px dashed #ffffff88' : undefined, outlineOffset: 3 }}>{art.length>0 && <svg aria-hidden="true" viewBox={`${-width/2} ${-size*.575} ${width} ${size*1.15}`} style={{position:'absolute',inset:0,width:'100%',height:'100%',overflow:'visible',zIndex:-1,pointerEvents:'none'}}>{art.map((a,j)=><polygon key={j} points={a.points.map(p=>p.join(',')).join(' ')} fill={a.color} opacity={a.opacity}/>)}</svg>}{wordText(ws, st)}</span>;
                     })}
                 </div>
             ))}</WidthBox>

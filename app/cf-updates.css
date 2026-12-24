@@ -528,41 +528,191 @@
 }
 
 /* Caption width choices */
-.cf-boxw { display: grid; gap: 6px; margin-bottom: 10px; }
-.cf-boxw > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.cf-boxw .btn { min-height: 44px; }
-.cf-boxw .btn[aria-pressed='true'], .donate-amounts .btn[aria-pressed='true'] { border-color: var(--acc); background: var(--soft); color: var(--acc); font-weight: 700; }
+.cf-boxw {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cf-boxw > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.cf-boxw .btn {
+  min-height: 44px;
+}
+.cf-boxw .btn[aria-pressed='true'],
+.donate-amounts .btn[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--soft);
+  color: var(--acc);
+  font-weight: 700;
+}
 
 /* Previous download stands out */
-.btn.cf-previous-download, .btn.ghost.cf-previous-download { background: var(--grad); border-color: transparent; color: #23130e; font-weight: 700; }
+.btn.cf-previous-download,
+.btn.ghost.cf-previous-download {
+  background: var(--grad);
+  border-color: transparent;
+  color: #23130e;
+  font-weight: 700;
+}
 
 /* Support card */
-.donate.donate-pro { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; text-align: center; border: 1px solid var(--accent-line); border-radius: 20px; background: linear-gradient(180deg, var(--soft), transparent 45%), var(--panel); box-shadow: 0 10px 28px rgba(0, 0, 0, .08); }
-.donate-pro .donate-head { display: grid; justify-items: center; gap: 10px; }
-.donate-pro .donate-head b { font-size: 1.2rem; color: var(--ink); }
-.donate-badge { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--grad); color: #23130e; }
-.donate-badge .donate-icon { width: 28px; height: 28px; }
-.donate-icon { width: 16px; height: 16px; flex: none; }
-.donate-perks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.donate-perks li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: .75rem; color: var(--mute); }
-.donate-perks .donate-icon { width: 13px; height: 13px; color: var(--acc); }
-.donate-pro .donate-qr { height: auto; min-height: 0; max-height: none; overflow: visible; aspect-ratio: auto; display: grid; justify-items: center; gap: 6px; width: auto; margin: 0 auto; background: none; border: 0; padding: 0; }
-.donate-pro .donate-qr img { box-sizing: border-box; width: 180px; height: auto; max-height: 240px; object-fit: contain; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
-.donate-pro .donate-qr small { color: var(--mute); }
-.donate-pro .donate-body { width: 100%; text-align: center; }
-.donate-pitch { margin: 0 0 12px; font-size: .9rem; line-height: 1.5; color: var(--mute); }
-.donate-pro .donate-amounts, .donate-pro .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.donate-pro .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+.donate.donate-pro {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+  border: 1px solid var(--accent-line);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, var(--soft), transparent 45%), var(--panel);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+}
+.donate-pro .donate-head {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.donate-pro .donate-head b {
+  font-size: 1.2rem;
+  color: var(--ink);
+}
+.donate-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--grad);
+  color: #23130e;
+}
+.donate-badge .donate-icon {
+  width: 28px;
+  height: 28px;
+}
+.donate-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.donate-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.donate-perks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 0.75rem;
+  color: var(--mute);
+}
+.donate-perks .donate-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--acc);
+}
+.donate-pro .donate-qr {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  aspect-ratio: auto;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: auto;
+  margin: 0 auto;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.donate-pro .donate-qr img {
+  box-sizing: border-box;
+  width: 180px;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.donate-pro .donate-qr small {
+  color: var(--mute);
+}
+.donate-pro .donate-body {
+  width: 100%;
+  text-align: center;
+}
+.donate-pitch {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--mute);
+}
+.donate-pro .donate-amounts,
+.donate-pro .row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.donate-pro .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
 
 /* Home studio showcase in light theme: warm light frame, dark phone preview */
-:root[data-theme='light'] .cf-home .cf-showcase { background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(41, 33, 42, .08); }
-:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top, :root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top span { color: var(--acc); opacity: 1; }
-:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top button { color: var(--mute); border-color: var(--line); background: var(--card); opacity: 1; }
-:root[data-theme='light'] .cf-home .cf-showcase .cf-demo-frame { background: radial-gradient(circle at 50% 40%, #ffd9cb, #fff1e8 70%); }
-:root[data-theme='light'] .cf-home .cf-showcase-bottom { color: var(--mute); }
-:root[data-theme='light'] .cf-home .cf-float { background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(41, 33, 42, .12); }
-:root[data-theme='light'] .cf-home .cf-float small { color: var(--mute); }
-:root[data-theme='light'] .cf-home .cf-demo-phone { color: #f3f9ee; }
+:root[data-theme='light'] .cf-home .cf-showcase {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(41, 33, 42, 0.08);
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top,
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top span {
+  color: var(--acc);
+  opacity: 1;
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top button {
+  color: var(--mute);
+  border-color: var(--line);
+  background: var(--card);
+  opacity: 1;
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-demo-frame {
+  background: radial-gradient(circle at 50% 40%, #ffd9cb, #fff1e8 70%);
+}
+:root[data-theme='light'] .cf-home .cf-showcase-bottom {
+  color: var(--mute);
+}
+:root[data-theme='light'] .cf-home .cf-float {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(41, 33, 42, 0.12);
+}
+:root[data-theme='light'] .cf-home .cf-float small {
+  color: var(--mute);
+}
+:root[data-theme='light'] .cf-home .cf-demo-phone {
+  color: #f3f9ee;
+}
 
 /* Caption width inside Edit words and Style timeline */
 .cf-wbox-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; }
@@ -580,10 +730,3 @@
 .cf-word-live:has(.cf-wbox-screen) { max-height: none; overflow: visible; }
 .cf-word-live .cf-wbox-tools .btn { color: #fff; border-color: #ffffff55; }
 .cf-word-live .cf-wbox-tools .btn[aria-pressed='true'] { color: #23130e; background: var(--grad); border-color: transparent; }
-
-/* Box stays visible on the paused video; round knob rotates the caption */
-.cf-capbox:not(.playing) { opacity: .85; }
-.cf-capbox-rotate { position: absolute; left: 50%; top: -40px; width: 32px; height: 32px; margin-left: -16px; cursor: grab; touch-action: none; pointer-events: auto; }
-.cf-capbox-rotate::after { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--acc); }
-.cf-capbox.playing:not(.on) .cf-capbox-rotate { pointer-events: none; }
-.cf-capbox b { left: auto; right: 0; transform: translateY(-4px); }

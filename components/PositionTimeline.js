@@ -54,12 +54,11 @@ export default function PositionTimeline({ st, pos, setPos, t, duration, disable
         if (usePos || editing !== null || boxW !== null) {
             const old = editing !== null ? ranges[editing] : null;
             const legacy = old?.style && Object.values(old.style).some(v => v !== undefined) ? old.style : null;
-            const r = usePos ? { start: lo, end: hi, x: px, y: py, smooth, style: legacy || {} } : legacy || boxW || old?.w ? { start: lo, end: hi, style: legacy || {} } : null;
-            if (r && (boxW || old?.w)) r.w = boxW || old.w;
+            const r = usePos ? { start: lo, end: hi, x: px, y: py, smooth, style: legacy || {} } : legacy ? { start: lo, end: hi, style: legacy } : null;
             setPos(p => ({ ...p, ranges: [...(p.ranges || []).filter((_, i) => i !== editing), ...(r ? [r] : [])].sort((a, b) => a.start - b.start) }));
         }
         const text = [wantsStyle ? `${count} word${count === 1 ? '' : 's'} styled` : '', usePos ? 'position saved' : ''].filter(Boolean).join(' · ');
-        setTouched([]); setDraft({ ...BASE_DRAFT }); setEditing(null); setUsePos(false); setBoxW(null);
+        setTouched([]); setDraft({ ...BASE_DRAFT }); setEditing(null); setUsePos(false);
         flash(text); onSuccess?.(text.charAt(0).toUpperCase() + text.slice(1) + '.', true);
     }
 
@@ -86,7 +85,7 @@ export default function PositionTimeline({ st, pos, setPos, t, duration, disable
                 </div>
             </div>
             {ranges.length > 0 && <div><small className="mute">Saved position ranges</small>{ranges.map((r, i) => <div className="cf-position-row" key={i}><span>{r.start}–{r.end}s · {Number.isFinite(r.x) ? `X ${r.x}% / Y ${r.y}%` : 'Style (older)'}</span>
-                {Number.isFinite(r.x) && <button type="button" className="btn ghost sm" onClick={() => { S(String(r.start)); E(String(r.end)); setUsePos(true); X(String(r.x)); Y(String(r.y)); M(r.smooth ?? true); setEditing(i); setBoxW(r.w || null); }}>Edit</button>}
+                {Number.isFinite(r.x) && <button type="button" className="btn ghost sm" onClick={() => { S(String(r.start)); E(String(r.end)); setUsePos(true); X(String(r.x)); Y(String(r.y)); M(r.smooth ?? true); setEditing(i); }}>Edit</button>}
                 <button type="button" className="btn ghost sm" onClick={async () => { if (await ask('Remove this range? Captions will use their default position and styling there.', 'Remove range')) { setPos(p => ({ ...p, ranges: p.ranges.filter((_, j) => j !== i) })); clearForm(); flash('Range removed'); onSuccess?.('Range removed.', true); } }}>Remove</button></div>)}</div>}
         </fieldset>
     </details>;

@@ -58,7 +58,7 @@ export default function WordTimeline({ caps, duration, t, onSeek, onCommit, disa
         if (!String(draft.start).trim() || !String(draft.end).trim()) { setMessage('Enter both start and end times.'); return; }
         const next = editWord(caps, i, j, draft.text, Number(draft.start), Number(draft.end));
         if (next === caps) { setMessage('Use one word and valid times within the neighbouring word boundaries. Shorten or move adjacent words first.'); return; }
-        const style = toWordStyle(draft);
+        const style = { ...w.style, ...toWordStyle(draft), boxW: w.style?.boxW };
         onCommit(next.map((cap, a) => a === i ? { ...cap, words: cap.words.map((word, b) => b === j ? { ...word, style } : word) } : cap));
         discard(); onSuccess?.('Word updated successfully.');
     };
@@ -84,9 +84,6 @@ export default function WordTimeline({ caps, duration, t, onSeek, onCommit, disa
     const picks = multi ? [...picked].sort((p, q) => p[0] - q[0] || p[1] - q[1]) : (w ? [[i, j]] : []);
     const capIdx = [...new Set(picks.map(([a]) => a))];
     const patch = multi ? patchOf(draft, touched) : null;
-    const widthCap = useContext(CaptionWidth);
-    const ownW = widthCap && capIdx.length ? caps[capIdx[0]].words.find(v => v.style?.boxW)?.style.boxW : 0;
-    const editWidth = widthCap && { ...widthCap, w: ownW || widthCap.w, label: 'this caption', setW: w => widthCap.setCaps(capIdx, w) };
     const rows = capIdx.slice(0, 3).map(a => ({
         words: caps[a].words.map((v, b) => {
             const on = multi ? pickedKeys.has(key(a, b)) : (a === i && b === j), k = key(a, b);
@@ -118,7 +115,7 @@ export default function WordTimeline({ caps, duration, t, onSeek, onCommit, disa
         </div>}
 
         {!multi && w && <div className="cf-word-fields" key={`${i}:${j}`}>
-            <button type="button" className="btn ghost sm" onClick={async () => { if (!dirty() || await ask('Open caption and discard unsaved word changes?', 'Open caption')) onOpenCaption?.(i,j); }}>Open caption editor</button><label>Word<input className="capin" value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} /></label>
+            <button type="button" className="btn ghost sm" onClick={async () => { if (!dirty() || await ask('Open caption and discard unsaved word changes?', 'Open caption')) onOpenCaption?.(i, j); }}>Open caption editor</button><label>Word<input className="capin" value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} /></label>
             <label>Start (sec)<input className="capin" type="number" step="0.01" value={draft.start} onChange={e => setDraft({ ...draft, start: e.target.value })} /></label>
             <label>End (sec)<input className="capin" type="number" step="0.01" value={draft.end} onChange={e => setDraft({ ...draft, end: e.target.value })} /></label>
             <WordStylePanel draft={draft} update={update} st={st} hindi={hindi} />
