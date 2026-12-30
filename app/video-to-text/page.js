@@ -2,7 +2,7 @@ import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
 const LOCAL = process.env.NEXT_PUBLIC_ENABLE_LOCAL_TRANSCRIPTION === 'true';
 
-export const metadata = toolMetadata({ path: '/video-to-text', title: "Free Video to Text Converter – Hindi, English and Hinglish", description: "Turn the speech in a video into editable text. Copy it or download TXT, SRT and VTT with timestamps.", index: true });
+export const metadata = toolMetadata({ path: '/video-to-text', title: "Video to Text Converter – Hindi & Hinglish", description: "Turn the speech in a video into editable text. Copy it or download TXT, SRT and VTT with timestamps.", index: true });
 
 const content = {
   path: '/video-to-text',

@@ -1,6 +1,6 @@
 import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
-export const metadata = toolMetadata({ path: '/resize-video', title: 'Resize Video for Reels, Shorts, Instagram and YouTube, Free', description: 'Change a video to 9:16, 4:5, 1:1 or 16:9 with a blurred background, black borders or crop. Free and processed in your browser.' });
+export const metadata = toolMetadata({ path: '/resize-video', title: 'Resize Video for Reels and Shorts, Free', description: 'Change a video to 9:16, 4:5, 1:1 or 16:9 with a blurred background, black borders or crop. Free and processed in your browser.' });
 
 const content = {
   path: '/resize-video',

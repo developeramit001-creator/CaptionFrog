@@ -11,6 +11,8 @@ import { DEFAULT_BITRATE, DENOISE_PRESETS, MP3_BITRATES, baseName, toTXT, toVTT 
 import { MAX_DENOISE_SECONDS, extractAudio, noiseNote, removeNoise } from '../../lib/media/jobs';
 import { AudioResult, Choice, Compare, Icon, JobStatus, save, useJob } from './ui';
 import BottomSheet from '../BottomSheet';
+import AdvancedAudio from './AdvancedAudio';
+import { defaults } from '../../lib/media/audio-controls.mjs';
 import './tools.css';
 
 const langName = id => (LANGS.find(l => l[0] === id)?.[1] || 'Original').replace(/ \(.*\)/, '');
@@ -40,6 +42,8 @@ export default function EditorTools({ file, caps, captionLang, look, duration, b
   const state = useJob({ lock: stage => { const ok = lock(stage); registerCancel(stage ? () => state.cancel() : null); return ok; }, onProgress });
   const disabled = busy || state.busy;
   const [strength, setStrength] = useState('studio');
+  const [audioControls, setAudioControls] = useState(() => defaults('studio'));
+  const selectStrength = value => { setStrength(value); setAudioControls(defaults(value)); };
   const [noise, setNoise] = useState(null);
   const [quality, setQuality] = useState(String(DEFAULT_BITRATE));
   const [audio, setAudio] = useState({});
@@ -78,7 +82,7 @@ export default function EditorTools({ file, caps, captionLang, look, duration, b
     } catch { setCopied('The browser blocked that. Use the TXT button.'); }
   });
 
-  const cleanUp = () => state.run(ctx => removeNoise(file, 'video', strength, ctx), async out => {
+  const cleanUp = () => state.run(ctx => removeNoise(file, 'video', { preset: strength, ...audioControls }, ctx), async out => {
     setNoise({ ...out, file: new File([out.blob], out.name, { type: out.blob.type }) });
   });
   // Always starts from the untouched video, so trying again never filters already filtered audio.
@@ -88,7 +92,7 @@ export default function EditorTools({ file, caps, captionLang, look, duration, b
       const media = await getOriginal();
       if (!media) throw new Error('The original video is no longer saved on this device. Upload it again.');
       source = new File([media], file.name, { type: media.type });
-      return removeNoise(source, 'video', strength, ctx);
+      return removeNoise(source, 'video', { preset: strength, ...audioControls }, ctx);
     }, async out => setNoise({ ...out, source, file: new File([out.blob], out.name, { type: out.blob.type }) }));
   };
   const getAudio = () => state.run(ctx => extractAudio(file, quality, ctx), async out => setAudio(a => ({ ...a, [quality]: out })));
@@ -102,21 +106,27 @@ export default function EditorTools({ file, caps, captionLang, look, duration, b
       {cleaned && <div className="cft-applied"><Icon name="check" /><span>This project is using the clean audio.</span></div>}
       {cleaned && !noise && <>
         <p className="cft-help">Voice sounds cut or thin? Try Light. Still noisy? Try Strong.</p>
-        <Choice label="Strength" name="cft-strength" value={strength} onChange={setStrength} disabled={disabled} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+        <Choice label="Strength" name="cft-strength" value={strength} onChange={selectStrength} disabled={disabled} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+        <AdvancedAudio preset={strength} value={audioControls} onChange={setAudioControls} disabled={disabled} />
         <button type="button" className="btn cft-btn" disabled={disabled || tooLong} onClick={cleanAgain}><Icon name="noise" />Clean again from original</button>
         {caps.length > 0 && <button type="button" className="btn cft-btn" disabled={disabled} onClick={onRecaption}><Icon name="captions" />Make captions again from clean audio</button>}
         <button type="button" className="btn ghost cft-btn" disabled={disabled} onClick={() => save(file, file.name)}><Icon name="download" />{caps.length ? 'Download clean video without captions' : 'Download clean video'}</button>
         <button type="button" className="btn ghost cft-btn" disabled={disabled} onClick={() => onUseOriginal()}><Icon name="undo" />Go back to original audio</button>
       </>}
       {!cleaned && !noise && <>
-        <Choice label="Strength" name="cft-strength" value={strength} onChange={setStrength} disabled={disabled} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+        <Choice label="Strength" name="cft-strength" value={strength} onChange={selectStrength} disabled={disabled} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+        <AdvancedAudio preset={strength} value={audioControls} onChange={setAudioControls} disabled={disabled} />
         {tooLong && <p className="cft-note">Noise removal is limited to 30 minutes per video.</p>}
         <button type="button" className="btn cft-btn" disabled={disabled || tooLong} onClick={cleanUp}><Icon name="noise" />{strength === 'studio' ? 'Enhance voice' : 'Remove noise'}</button>
         <p className="cft-help">{caps.length ? 'Your captions, style and timing stay as they are.' : 'Do this first for better captions on a noisy video.'}</p>
       </>}
       {noise && <>
         <p className="cft-help">Listen to both, then choose.</p>
-        <Compare original={noise.source || file} cleaned={noise.file} />
+        <Compare key={noise.file.name + noise.file.lastModified} original={noise.source || file} cleaned={noise.file} />
+        <Choice label="Strength" name="cft-strength" value={strength} onChange={selectStrength} disabled={disabled} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label])} />
+        <AdvancedAudio preset={strength} value={audioControls} onChange={setAudioControls} disabled={disabled} />
+        <button type="button" className="btn cft-btn" disabled={disabled || tooLong} onClick={cleaned ? cleanAgain : cleanUp}>Apply new settings from original</button>
+        <p className="cft-help">The preview and download use the last completed enhancement until you apply new settings.</p>
         {noiseNote(noise) && <p className="cft-note">{noiseNote(noise)}</p>}
         <button type="button" className="btn cft-btn" disabled={disabled} onClick={() => onUseVideo(noise.file)}><Icon name="check" />Use clean audio in this project</button>
         {caps.length > 0 && <p className="cft-help">To get the video with captions, use the clean audio here, then press Export.</p>}

@@ -8,6 +8,9 @@ import { LANGUAGES, LOCAL_TRANSCRIPTION, savedTranscript, transcribeLocally } fr
 import { getLocal } from '../../lib/project-db';
 import { AudioResult, Choice, Compare, Icon, JobStatus, save, useBlobUrl, useJob } from './ui';
 import { TOOLS } from './catalog';
+import AdvancedAudio from './AdvancedAudio';
+import { noiseSource } from '../../lib/media/noise-source.mjs';
+import { defaults } from '../../lib/media/audio-controls.mjs';
 import './tools.css';
 
 const MAX_BYTES = 1024 * 1048576;
@@ -94,9 +97,9 @@ export default function ToolWorkspace({ tool, videoOnly = false, audioOnly = fal
   async function advance(out, label, info) {
     const next = new File([out.blob], out.name, { type: out.blob.type });
     const { trail: older = [], ...current } = source;
-    let history = [...older, current];
+    let history = label === 'Noise removed' && current.label === 'Noise removed' ? older.slice(0, older.findIndex(v => v.id === noiseSource(source).id) + 1) : [...older, current];
     if (history.length > 4) history = [history[0], ...history.slice(-3)]; // keep storage use bounded
-    await show({ id: newMediaId(next), file: next, name: out.name, type: next.type, label, trail: history });
+    await show({ id: newMediaId(next), file: next, name: out.name, type: next.type, label, trail: history, ...(info.settings ? { noiseSettings: info.settings } : {}) });
     setDone(info);
   }
   const undo = () => {
@@ -134,10 +137,10 @@ export default function ToolWorkspace({ tool, videoOnly = false, audioOnly = fal
         ? <video className="cft-preview" key={url} src={url} controls playsInline preload="metadata" onLoadedMetadata={onMeta} />
         : <audio key={url} src={url} controls preload="metadata" onLoadedMetadata={onMeta} />)}
       {file.size > 500 * 1048576 && <p className="cft-note">Large file: older phones may run out of memory. A computer is more reliable.</p>}
-      {done ? <div className="cft-done" role="status">
-        <h2><Icon name="check" />{done.message}</h2>
-        {done.compare && previous && <Compare original={previous.file} cleaned={file} />}
-        {done.note && <p className="cft-note">{done.note}</p>}
+      {(done || (tool === 'denoise' && source.label === 'Noise removed')) ? <div className="cft-done" role="status">
+        <h2><Icon name="check" />{done?.message || 'Noise removed. Listen to the difference'}</h2>
+        {(done?.compare || (tool === 'denoise' && source.label === 'Noise removed')) && previous && <Compare key={source.id} original={source.label === 'Noise removed' ? noiseSource(source).file : previous.file} cleaned={file} />}
+        {done?.note && <p className="cft-note">{done.note}</p>}
         <button type="button" className="btn cft-btn" onClick={download}><Icon name="download" />Download {kind === 'video' ? 'video' : 'audio'} · {fileSize(file.size)}</button>
         <button type="button" className="btn ghost cft-btn" disabled={busy} onClick={undo}><Icon name="undo" />Undo this change</button>
       </div> : <div key={source.id}>
@@ -146,6 +149,7 @@ export default function ToolWorkspace({ tool, videoOnly = false, audioOnly = fal
         {tool === 'frame' && <FramePanel {...shared} />}
         {tool === 'text' && <TextPanel {...shared} />}
       </div>}
+      {tool === 'denoise' && (done || source.label === 'Noise removed') && <DenoisePanel key={source.id} {...shared} />}
     </>}
     <JobStatus state={state} />
     {source && kind === 'video' && <div className="cft-next">
@@ -178,15 +182,19 @@ function Mp3Panel({ source, state }) {
 }
 
 function DenoisePanel({ source, kind, meta, state, advance }) {
-  const [strength, setStrength] = useState('studio');
+  const [strength, setStrength] = useState(source.noiseSettings?.preset || 'studio');
+  const [audioControls, setAudioControls] = useState(() => source.noiseSettings || defaults('studio'));
+  const selectStrength = value => { setStrength(value); setAudioControls(defaults(value)); };
   const tooLong = meta.duration > MAX_DENOISE_SECONDS;
-  const again = [...(source.trail || []), source].some(v => v.label === 'Noise removed');
-  const start = () => state.run(ctx => removeNoise(source.file, kind, strength, ctx), out => advance(out, 'Noise removed', { compare: true, message: 'Noise removed. Listen to the difference', note: noiseNote(out) }));
+  const original = noiseSource(source);
+  const again = source.label === 'Noise removed';
+  const start = () => state.run(ctx => removeNoise(original.file, kind, { ...audioControls, preset: strength }, ctx), out => advance(out, 'Noise removed', { compare: true, message: 'Noise removed. Listen to the difference', note: noiseNote(out), settings: { ...audioControls, preset: strength } }));
   return <section>
-    <Choice label="Strength" name="strength" value={strength} onChange={setStrength} disabled={state.busy} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+    <Choice label="Strength" name="strength" value={strength} onChange={selectStrength} disabled={state.busy} options={Object.entries(DENOISE_PRESETS).map(([id, p]) => [id, p.label, id === 'studio' ? 'Noise cleanup + voice polish' : undefined])} />
+    <AdvancedAudio preset={strength} value={audioControls} onChange={setAudioControls} disabled={state.busy} />
     {tooLong && <p className="cft-note">Noise removal is limited to 30 minutes per file.</p>}
-    {again && <p className="cft-note">Noise was already removed once. Running it again can make the voice sound thin.</p>}
-    <button type="button" className="btn cft-btn" disabled={state.busy || tooLong} onClick={start}><Icon name="noise" />{strength === 'studio' ? 'Enhance voice' : 'Remove noise'}</button>
+    {again && <p className="cft-note">Adjust settings and apply again from the original audio. Your current result stays until the new one is ready.</p>}
+    <button type="button" className="btn cft-btn" disabled={state.busy || tooLong} onClick={start}><Icon name="noise" />{again ? 'Apply new settings' : strength === 'studio' ? 'Enhance voice' : 'Remove noise'}</button>
     <p className="cft-help">Made for speech: reduces fan, AC, hiss and most background noise. It cannot remove other voices, and music will be affected.</p>
   </section>;
 }
