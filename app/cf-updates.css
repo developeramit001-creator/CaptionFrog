@@ -1,0 +1,1190 @@
+/* ===== CaptionFrog updates: toast warning, caption highlight colours, mobile timeline strip, quiet scrollbars ===== */
+
+/* Toast: warning (amber). Success = green, info = blue, error = red are unchanged. */
+.cf-toast.is-warning {
+  background: #8a5300;
+  border: 1px solid #d68a12;
+}
+
+/* Caption editor: the caption under the playhead / selected caption is yellow-orange.
+   Red is kept only for errors and timing warnings (.needs-review). */
+.crow.live {
+  border-color: #f5a524;
+  background: rgba(255, 190, 40, 0.13);
+  box-shadow: 0 0 0 1px rgba(245, 165, 36, 0.55);
+}
+.crow.live .cn {
+  background: #f5a524;
+  color: #2a1a00;
+  font-weight: 800;
+}
+/* A caption that is both playing and needs review: red error border stays, the playing state is an amber outline. */
+.crow.needs-review.live {
+  background: var(--review-row, var(--card, var(--panel)));
+  outline: 2px solid #f5a524;
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.crow.needs-review.live .cn {
+  background: transparent;
+  color: var(--review-red, #ffb4ba);
+}
+
+/* Timeline zoom bar: -/+ stay in the centre. */
+.cf-tlz-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.cf-tlz-side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cf-tlz-side.left {
+  justify-content: flex-start;
+}
+.cf-tlz-side.right {
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  /* Mobile: [ + Add Â· Edit words ]  [ âˆ’ 1.0Ã— + ]  [ Style timeline ] on one line under the video. */
+  .app .cf-tlz-bar.with-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 6px;
+    margin: 0 0 4px;
+  }
+  .app .cf-tlz-bar.with-actions .btn {
+    flex: 0 0 auto;
+    min-height: 30px;
+    height: 30px;
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .app .cf-tlz-bar.with-actions .cf-tlz-zoom .btn {
+    min-width: 32px;
+    padding: 2px 0;
+    font-size: 16px;
+  }
+  .app .cf-tlz-bar.with-actions .cf-tlz-side {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .app .cf-tlz-bar.with-actions .cf-previous-download {
+    max-width: 100%;
+  }
+}
+
+/* Timeline zoom scrolling still works (touch, trackpad, Shift + wheel, drag) but the native scrollbar is hidden. */
+.cf-tlz-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.cf-tlz-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Edit words: plain horizontally scrolling word strip (zoom removed). */
+.cf-word-track {
+  touch-action: pan-x pan-y;
+}
+
+/* Caption editor: blue = caption you selected, orange = caption under the white playhead. */
+.crow.picked {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.6);
+}
+.crow.picked .cn {
+  background: #3b82f6;
+  color: #fff;
+  font-weight: 800;
+}
+.crow.live.picked {
+  border-color: #f5a524;
+  background: rgba(255, 190, 40, 0.13);
+  box-shadow: 0 0 0 2px #3b82f6;
+}
+.crow.live.picked .cn {
+  background: #f5a524;
+  color: #2a1a00;
+}
+.cf-hl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.cf-hl-legend .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.cf-hl-legend .dot.play {
+  background: #f5a524;
+}
+.cf-hl-legend .dot.pick {
+  background: #3b82f6;
+}
+
+/* =====================================================================
+   Phone bottom sheets (<= 900px only). Desktop is untouched.
+   1) Style sheet: Styles / Fonts / Motion / Adjust (components/BottomSheet.js)
+   2) Picker sheet: Quick style / Font / Animation opened from Edit words or Style timeline
+   ===================================================================== */
+.cf-sheet,
+.cf-visual-dialog .cf-sheet-grab {
+  display: none;
+}
+
+@keyframes cf-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes cf-sheet-down {
+  from {
+    transform: translateY(var(--drag-dy, 0px));
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes cf-sheet-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cf-sheet-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  /* ---- shared look ---- */
+  .cf-sheet-grab {
+    display: grid;
+    place-items: center;
+    flex: none;
+    height: 26px;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .cf-sheet-grab > i {
+    display: block;
+    width: 42px;
+    height: 5px;
+    border-radius: 99px;
+    background: var(--mute);
+    opacity: 0.55;
+  }
+
+  /* ---- 1) Style bottom sheet (not modal: the video above stays visible) ---- */
+  .cf-sheet {
+    --sheet-h: min(46dvh, 440px, calc(var(--cf-visible-height, 100dvh) - 24px));
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(
+      var(--cf-visible-top, 0px) + var(--cf-visible-height, 100dvh) -
+        var(--sheet-h)
+    );
+    height: var(--sheet-h);
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    background: var(--panel, var(--bg2));
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.45);
+    outline: none;
+    animation: cf-sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition:
+      height 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+      top 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
+  }
+  .cf-sheet.is-tall {
+    --sheet-h: min(86dvh, calc(var(--cf-visible-height, 100dvh) - 48px));
+  }
+  .cf-sheet.is-closing {
+    animation: cf-sheet-down 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+    pointer-events: none;
+  }
+  .cf-sheet-head {
+    flex: none;
+  }
+  .cf-sheet-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .cf-sheet-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .cf-sheet-tabs .tab {
+    min-height: 38px;
+    padding: 4px 2px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .cf-sheet-close {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .cf-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .cf-sheet-body > .pbody {
+    padding: 8px 12px 18px;
+  }
+
+  /* Launcher cards that replace the long Style page on phones */
+  .cf-style-launch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .cf-launch-card {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    padding: 12px 12px;
+    text-align: left;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .cf-launch-card strong {
+    font-size: 15px;
+  }
+  .cf-launch-card small {
+    color: var(--mute);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cf-launch-card.on {
+    border-color: var(--acc);
+    box-shadow: 0 0 0 1px var(--acc);
+  }
+
+  /* ---- 2) Picker bottom sheet: replaces a modal opened on top of another modal ---- */
+  dialog.cf-word-dialog.cf-visual-dialog {
+    --sheet-h: min(76dvh, calc(var(--cf-visible-height, 100dvh) - 28px));
+    position: fixed;
+    inset: auto;
+    left: 0;
+    right: 0;
+    top: calc(
+      var(--cf-visible-top, 0px) + var(--cf-visible-height, 100dvh) -
+        var(--sheet-h)
+    );
+    width: 100%;
+    max-width: 100%;
+    height: var(--sheet-h);
+    max-height: var(--sheet-h);
+    margin: 0;
+    transform: none;
+    overflow: hidden;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.45);
+  }
+  dialog.cf-word-dialog.cf-visual-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: cf-sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  dialog.cf-word-dialog.cf-visual-dialog[open]::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+    animation: cf-sheet-fade-in 0.25s ease;
+  }
+  dialog.cf-word-dialog.cf-visual-dialog.is-closing {
+    animation: cf-sheet-down 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+    pointer-events: none;
+  }
+  dialog.cf-word-dialog.cf-visual-dialog.is-closing::backdrop {
+    animation: cf-sheet-fade-out 0.22s ease forwards;
+  }
+  .cf-visual-dialog .cf-sheet-grab {
+    display: grid;
+  }
+  dialog.cf-word-dialog.cf-visual-dialog .cf-word-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-top: 0;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .cf-visual-dialog .cf-word-dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin-top: 0;
+    background: var(--surface, var(--bg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-sheet,
+  dialog.cf-word-dialog.cf-visual-dialog[open],
+  dialog.cf-word-dialog.cf-visual-dialog[open]::backdrop {
+    animation-duration: 0.01ms;
+  }
+  .cf-sheet {
+    transition: none;
+  }
+}
+
+/* The style categories row keeps swiping sideways inside the sheet too. */
+@media (max-width: 900px) {
+  .cf-sheet .style-filters {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden;
+    height: auto !important;
+    max-height: none !important;
+    gap: 8px;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cf-sheet .style-filters .tab {
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+  }
+}
+
+/* ===== Final sheet sizing + Captions sheet (phone only) ===== */
+@media (max-width: 900px) {
+  /* Sheets open to about 80% of the screen; drag the grabber up for a taller sheet. */
+  .cf-sheet {
+    --sheet-h: min(80dvh, calc(var(--cf-visible-height, 100dvh) - 56px));
+  }
+  .cf-sheet.is-tall {
+    --sheet-h: min(94dvh, calc(var(--cf-visible-height, 100dvh) - 20px));
+  }
+  dialog.cf-word-dialog.cf-visual-dialog {
+    --sheet-h: min(80dvh, calc(var(--cf-visible-height, 100dvh) - 28px));
+  }
+  .cf-sheet-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .cf-caps-launch {
+    padding-top: 10px;
+  }
+  .cf-sheet-caps .crow {
+    scroll-margin-top: 8px;
+  }
+}
+
+/* Phone sheets: no pull-to-refresh, 44px touch targets */
+@media (max-width: 900px) {
+  html:has(.cf-sheet),
+  html:has(dialog[open]),
+  body:has(.cf-sheet),
+  body:has(dialog[open]) {
+    overscroll-behavior-y: none;
+  }
+  .cf-sheet-head {
+    touch-action: none;
+  }
+  .cf-sheet-grab {
+    height: 32px;
+  }
+  .cf-sheet-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cf-sheet .mobile-style-nav {
+    top: 0;
+  }
+  .cf-sheet button.tab,
+  .cf-sheet .btn,
+  .cf-sheet select,
+  .cf-sheet
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not(
+      [type='color']
+    ),
+  .cf-caps-launch .btn {
+    min-height: 44px;
+  }
+  .cf-sheet select,
+  .cf-sheet textarea,
+  .cf-sheet input[type='text'],
+  .cf-sheet input[type='number'] {
+    font-size: 16px;
+  }
+  .cf-sheet input[type='range'] {
+    min-height: 32px;
+  }
+  .cf-tlz-zoom button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cf-toast {
+    z-index: 3300;
+  }
+}
+
+/* Style sheet: tabs sit right under the sheet header and sections land just below them */
+@media (max-width: 900px) {
+  .app .cf-sheet .cf-sheet-body > .style-body {
+    padding-top: 0;
+  }
+  .app .cf-sheet .style-body .mobile-style-nav {
+    position: sticky;
+    top: 0 !important;
+    margin: 0 0 6px;
+    padding: 2px 0 6px;
+    background: var(--panel);
+  }
+  .app
+    .cf-sheet
+    .style-body
+    :is(#style-presets, #style-fonts, #style-motion, #style-controls) {
+    scroll-margin-top: 54px;
+  }
+}
+/* Dragged up, a sheet reaches the very top of the screen */
+@media (max-width: 900px) {
+  .cf-sheet.is-tall,
+  dialog.cf-word-dialog.cf-visual-dialog.is-tall {
+    --sheet-h: var(--cf-visible-height, 100dvh);
+    border-radius: 0;
+  }
+  .cf-sheet.is-tall {
+    z-index: 3000;
+  }
+  .cf-sheet.is-tall .cf-sheet-head,
+  dialog.cf-visual-dialog.is-tall .cf-sheet-head {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* Caption width choices */
+.cf-boxw {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cf-boxw > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.cf-boxw .btn {
+  min-height: 44px;
+}
+.cf-boxw .btn[aria-pressed='true'],
+.donate-amounts .btn[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--soft);
+  color: var(--acc);
+  font-weight: 700;
+}
+
+/* Previous download stands out */
+.btn.cf-previous-download,
+.btn.ghost.cf-previous-download {
+  background: var(--grad);
+  border-color: transparent;
+  color: #23130e;
+  font-weight: 700;
+}
+
+/* Support card */
+.donate.donate-pro {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+  border: 1px solid var(--accent-line);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, var(--soft), transparent 45%), var(--panel);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+}
+.donate-pro .donate-head {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.donate-pro .donate-head b {
+  font-size: 1.2rem;
+  color: var(--ink);
+}
+.donate-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--grad);
+  color: #23130e;
+}
+.donate-badge .donate-icon {
+  width: 28px;
+  height: 28px;
+}
+.donate-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.donate-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.donate-perks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 0.75rem;
+  color: var(--mute);
+}
+.donate-perks .donate-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--acc);
+}
+.donate-pro .donate-qr {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  aspect-ratio: auto;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: auto;
+  margin: 0 auto;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.donate-pro .donate-qr img {
+  box-sizing: border-box;
+  width: 180px;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.donate-pro .donate-qr small {
+  color: var(--mute);
+}
+.donate-pro .donate-body {
+  width: 100%;
+  text-align: center;
+}
+.donate-pitch {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--mute);
+}
+.donate-pro .donate-amounts,
+.donate-pro .row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.donate-pro .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+/* Home studio showcase in light theme: warm light frame, dark phone preview */
+:root[data-theme='light'] .cf-home .cf-showcase {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(41, 33, 42, 0.08);
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top,
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top span {
+  color: var(--acc);
+  opacity: 1;
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-showcase-top button {
+  color: var(--mute);
+  border-color: var(--line);
+  background: var(--card);
+  opacity: 1;
+}
+:root[data-theme='light'] .cf-home .cf-showcase .cf-demo-frame {
+  background: radial-gradient(circle at 50% 40%, #ffd9cb, #fff1e8 70%);
+}
+:root[data-theme='light'] .cf-home .cf-showcase-bottom {
+  color: var(--mute);
+}
+:root[data-theme='light'] .cf-home .cf-float {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(41, 33, 42, 0.12);
+}
+:root[data-theme='light'] .cf-home .cf-float small {
+  color: var(--mute);
+}
+:root[data-theme='light'] .cf-home .cf-demo-phone {
+  color: #f3f9ee;
+}
+
+/* Caption width inside Edit words and Style timeline */
+.cf-wbox-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.cf-wbox-tools small {
+  flex-basis: 100%;
+  text-align: center;
+}
+.cf-wbox-tools .btn {
+  min-height: 44px;
+}
+.cf-wbox-tools .btn[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--soft);
+  color: var(--acc);
+  font-weight: 700;
+}
+.cf-wbox-screen {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 0 14px;
+  box-sizing: content-box;
+  max-width: min(360px, calc(100% - 28px));
+}
+.cf-wbox {
+  position: relative;
+  margin: 0 auto;
+  border: 1.5px dashed var(--acc);
+  border-radius: 8px;
+  padding: 6px 0;
+  min-height: 44px;
+}
+.cf-wbox-rows {
+  max-height: 24dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cf-wbox .cf-prev-row {
+  display: block;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+}
+.cf-wbox-handle {
+  position: absolute;
+  top: 50%;
+  width: 32px;
+  height: 44px;
+  margin-top: -22px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.cf-wbox-handle::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  width: 8px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--acc);
+}
+.cf-wbox-handle.left {
+  left: -16px;
+}
+.cf-wbox-handle.right {
+  right: -16px;
+}
+.cf-word-live:has(.cf-wbox-screen) {
+  max-height: none;
+  overflow: visible;
+}
+.cf-word-live .cf-wbox-tools .btn {
+  color: #fff;
+  border-color: #ffffff55;
+}
+.cf-word-live .cf-wbox-tools .btn[aria-pressed='true'] {
+  color: #23130e;
+  background: var(--grad);
+  border-color: transparent;
+}
+
+/* Box stays visible on the paused video; round knob rotates the caption */
+.cf-capbox:not(.playing) {
+  opacity: 0.85;
+}
+.cf-capbox-rotate {
+  position: absolute;
+  left: 50%;
+  top: -40px;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+}
+.cf-capbox-rotate::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--acc);
+}
+.cf-capbox.playing:not(.on) .cf-capbox-rotate {
+  pointer-events: none;
+}
+.cf-capbox b {
+  left: auto;
+  right: 0;
+  transform: translateY(-4px);
+}
+
+/* Stable preview handles: no hover-dependent hit targets while paused. */
+.cf-capbox {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  border: 1px dashed var(--acc);
+  pointer-events: none;
+}
+.cf-capbox-handle {
+  position: absolute;
+  top: 50%;
+  width: 28px;
+  height: 40px;
+  margin-top: -20px;
+  cursor: ew-resize;
+  touch-action: none;
+  pointer-events: auto;
+}
+.cf-capbox-handle.left {
+  left: -14px;
+}
+.cf-capbox-handle.right {
+  right: -14px;
+}
+.cf-capbox-handle::after {
+  content: '';
+  position: absolute;
+  inset: 8px 10px;
+  border-radius: 4px;
+  background: var(--acc);
+}
+.cf-capbox.playing:not(.on) {
+  opacity: 0;
+}
+.cf-capbox.playing:not(.on) .cf-capbox-handle {
+  pointer-events: none;
+}
+.vw:has(.cf-capbox:not(.playing)) .cap .hdl {
+  display: block;
+}
+.cf-open-style-timeline {
+  margin-block: 10px;
+}
+
+/* High contrast handles; retain existing pointer targets. */
+.cf-capbox {
+  border-color: white;
+  filter: drop-shadow(0 0 1px black);
+}
+.cf-capbox-handle::after,
+.cf-capbox-rotate::after {
+  display: grid;
+  place-items: center;
+  inset: 5px;
+  background: #fff;
+  color: #111;
+  border: 1px solid #111;
+  box-shadow: 0 1px 3px #0009;
+  font: bold 16px/1 sans-serif;
+  pointer-events: none;
+}
+.cf-capbox-handle::after {
+  content: '↔';
+}
+.cf-capbox-rotate::after {
+  content: '↻';
+}
+.cf-capbox b {
+  background: #111;
+  color: #fff;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 11px;
+}
+.cf-open-style-timeline {
+  margin-block: 14px;
+}
+.cf-wbox-tools input[type='range'] {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Support card + export popup: final layout */
+.donate.donate-pro {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+  padding: 18px 16px;
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: none;
+}
+.donate.donate-pro .donate-head {
+  gap: 8px;
+}
+.donate.donate-pro .donate-head b {
+  font-size: 1.1rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.donate.donate-pro .donate-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.donate.donate-pro .donate-badge .donate-icon {
+  width: 22px;
+  height: 22px;
+}
+.donate.donate-pro .donate-perks {
+  gap: 4px 14px;
+}
+.donate.donate-pro .donate-perks li {
+  padding: 0;
+  border: 0;
+}
+.donate.donate-pro .donate-qr {
+  flex: none;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+}
+.donate.donate-pro .donate-qr img {
+  width: 164px;
+  height: auto;
+  max-height: none;
+  border-radius: 14px;
+}
+.donate.donate-pro .donate-body {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+.donate.donate-pro .donate-pitch {
+  max-width: 44ch;
+  margin-inline: auto;
+  text-wrap: pretty;
+}
+.donate.donate-pro .donate-amounts {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.donate.donate-pro .donate-amounts .btn {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.donate.donate-pro .donate-amounts .donate-icon {
+  display: none;
+}
+.donate.donate-pro .row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.donate.donate-pro .row .btn {
+  width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+/* Phone: paying from the same device comes first, QR is for a second screen */
+@media (max-width: 600px) {
+  .donate.donate-pro .donate-body {
+    order: 1;
+  }
+  .donate.donate-pro .donate-qr {
+    order: 2;
+  }
+}
+
+/* One solid action (pay); the other popup actions stay quiet */
+.cf-video-ready .cf-post-grid {
+  margin-block: 12px;
+  gap: 16px;
+}
+.sheet.cf-video-ready > .btn.wide:not(.ghost),
+.sheet.cf-video-ready form .btn.wide {
+  background: transparent;
+  border: 1px solid var(--accent-line);
+  color: var(--ink);
+  box-shadow: none;
+}
+.sheet.cf-video-ready .rating-row button:not(.rated) {
+  color: var(--mute);
+}
+
+/* Final touch: icon + label buttons */
+svg.cf-ic {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 5px;
+  vertical-align: -3px;
+}
+.cf-timeline-head button svg.cf-ic {
+  margin-right: 0;
+}
+.cf-tlz-side .btn {
+  white-space: nowrap;
+}
+.cf-lbl-short {
+  display: none;
+}
+@media (max-width: 600px) {
+  .cf-lbl-full {
+    display: none;
+  }
+  .cf-lbl-short {
+    display: inline;
+  }
+  .cf-tlz-side svg.cf-ic {
+    margin-right: 3px;
+  }
+}
+.cf-word-dialog .cf-word-dialog-header button.cf-icon-close {
+  display: inline-grid;
+  min-width: 40px;
+  max-width: 40px;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+/* Final touch: support popup (side cards in the editor are not affected) */
+.modal .sheet .donate.donate-pro {
+  gap: 10px;
+  padding: 14px;
+}
+.modal .sheet .donate.donate-pro .donate-head {
+  grid-template-columns: auto minmax(0, auto);
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.modal .sheet .donate.donate-pro .donate-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.modal .sheet .donate.donate-pro .donate-badge .donate-icon {
+  width: 19px;
+  height: 19px;
+}
+.modal .sheet .donate.donate-pro .donate-perks {
+  gap: 2px 10px;
+  font-size: 0.75rem;
+}
+.modal .sheet .donate.donate-pro .donate-qr img {
+  width: 144px;
+  padding: 6px;
+}
+.modal .sheet .donate.donate-pro .donate-pitch {
+  margin-bottom: 10px;
+  font-size: 0.84rem;
+}
+@media (min-width: 601px) {
+  .modal .sheet.cf-post-export.cf-video-ready,
+  .modal .sheet:has(> .donate-pro) {
+    width: min(94vw, 640px);
+    max-width: 640px;
+  }
+  .modal .sheet .donate.donate-pro {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 16px;
+  }
+  .modal .sheet .donate.donate-pro .donate-head,
+  .modal .sheet .donate.donate-pro .donate-perks {
+    grid-column: 1 / -1;
+  }
+  .modal .sheet .donate.donate-pro .donate-qr {
+    grid-column: 1;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    margin: 0;
+  }
+  .modal .sheet .donate.donate-pro .donate-body {
+    grid-column: 2;
+  }
+  .modal .sheet .donate.donate-pro .donate-qr img {
+    width: 100%;
+    height: auto;
+  }
+}
+.modal .sheet .donate.donate-pro .row .btn {
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.modal .sheet .donate.donate-pro .row .btn .donate-icon {
+  flex: none;
+}
+@media (max-width: 380px) {
+  .modal .sheet .donate.donate-pro .donate-amounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .modal .sheet .donate.donate-pro .row .btn {
+    font-size: 0.74rem;
+    padding-inline: 8px;
+  }
+}
+/* Short screens (phone landscape): drop decoration so the actions stay visible */
+@media (max-height: 500px) {
+  .modal .sheet .donate.donate-pro .donate-perks,
+  .modal .sheet .donate.donate-pro .donate-pitch {
+    display: none;
+  }
+  .modal .sheet .donate.donate-pro {
+    padding: 10px;
+    gap: 8px;
+  }
+}
+
+/* Touch: components/SliderGuard.js drives sliders, so a scroll or stray tap can't change them. */
+html.cf-slider-guard input[type='range']:not([data-tap]) {
+  pointer-events: none;
+}
+
+/* Feedback form on phones: docks just above the keyboard, like a native app sheet. */
+@media (max-width: 900px) {
+  .modal.ux-modal:has(> .feedback-form) {
+    align-items: end;
+    justify-items: center;
+    padding: 8px 8px 0;
+  }
+  .modal.ux-modal .sheet.feedback-form.cf-post-export {
+    width: 100%;
+    max-width: 640px;
+    max-height: calc(var(--cf-visible-height, 100dvh) - 8px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    overflow-y: auto;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  /* 16px stops iPhone from zooming in on focus. */
+  .modal .sheet.feedback-form :is(input, textarea) {
+    font-size: 16px;
+    scroll-margin-block: 56px;
+  }
+}

@@ -1,0 +1,30 @@
+
+/* Studio-only continuous motion. No layout or editor changes. */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-a,
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-b,
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-c {
+    translate: none;
+    animation: cfStudioCardBob 4s ease-in-out infinite !important;
+    will-change: transform;
+  }
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-b { animation-duration: 4.8s !important; animation-delay: -2.4s !important; }
+  .cf-home .cf-showcase .cf-demo-frame .cf-float-c { animation-duration: 5.2s !important; animation-delay: -1.2s !important; }
+  .cf-home .cf-showcase .cf-demo-track i {
+    animation: cfStudioSoundBar .9s ease-in-out infinite alternate !important;
+    transform-origin: center;
+    will-change: transform;
+  }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(3n) { animation-duration: 1.3s !important; animation-delay: -.4s !important; }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(4n) { animation-duration: .7s !important; animation-delay: -.2s !important; }
+  .cf-home .cf-showcase .cf-demo-track i:nth-child(5n) { animation-delay: -.65s !important; }
+}
+@keyframes cfStudioCardBob {
+  0%, 100% { transform: translateY(-9px); }
+  50% { transform: translateY(11px); }
+}
+@keyframes cfStudioSoundBar {
+  0% { transform: scaleY(.28); }
+  45% { transform: scaleY(.78); }
+  100% { transform: scaleY(1); }
+}
