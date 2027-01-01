@@ -1,0 +1,52 @@
+/* AI caption page only. Everything is prefixed aim- so no other screen is affected. */
+.aim { width: min(100%, 640px); margin: 6px 0 0; text-align: left; }
+.aim figcaption { margin-top: 10px; font-size: 13px; color: var(--mute); text-align: center; }
+.aim-stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: stretch; padding: 14px; border: 1px solid var(--line); border-radius: 24px; background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--acc) 18%, transparent), transparent 60%), var(--panel); }
+
+.aim-phone { position: relative; overflow: hidden; aspect-ratio: 9 / 16; width: 100%; align-self: center; border-radius: 20px; border: 3px solid #05060a; background: linear-gradient(160deg, #2a2350, #12131c 55%, #3a1f24); color: #fff; container-type: inline-size; }
+.aim-person { position: absolute; left: 50%; bottom: 0; width: 72%; height: 38%; translate: -50% 0; border-radius: 50% 50% 0 0; background: linear-gradient(#5b5f7a, #2c2f42); }
+.aim-person::before { content: ''; position: absolute; left: 50%; bottom: 88%; width: 52%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%; background: #737792; }
+.aim-scan { position: absolute; left: 0; right: 0; top: 0; height: 22%; background: linear-gradient(transparent, rgba(255, 121, 89, 0.38)); border-bottom: 2px solid #ff9a80; animation: aim-scan 3s ease-in-out infinite; }
+.aim-badge { position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 99px; background: rgba(0, 0, 0, 0.55); font-size: 11px; font-weight: 800; animation: aim-pulse 1.5s ease-in-out infinite; }
+.aim-progress { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 3px; border-radius: 9px; background: #ff7959; transform-origin: left; animation: aim-progress 9s linear infinite; }
+
+/* three caption lines share one 9s loop, 3s each */
+.aim-line { opacity: 0; animation: aim-line 9s linear infinite; animation-delay: calc(var(--n) * 3s); }
+.aim-phone .aim-line { position: absolute; left: 6px; right: 6px; bottom: 14%; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 5px; margin: 0; max-width: none; color: #fff; font-size: 11cqw; font-weight: 800; line-height: 1.35; text-align: center; }
+.aim-phone .aim-line b { padding: 0 3px; border-radius: 5px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); animation: aim-word 9s ease-out infinite both; animation-delay: calc(var(--n) * 3s + var(--i) * 0.45s); }
+.aim-phone .aim-box b { animation-name: aim-word, aim-box; animation-duration: 9s, 9s; animation-delay: calc(var(--n) * 3s + var(--i) * 0.45s), calc(var(--n) * 3s + var(--i) * 0.45s); animation-iteration-count: infinite, infinite; }
+.aim-phone .aim-bold { font-size: 15cqw; letter-spacing: -0.02em; }
+.aim-bold b { color: #ffd84d; -webkit-text-stroke: 1px #111; }
+.aim-glow b { color: #fff; filter: drop-shadow(0 0 7px #ff7959); }
+
+.aim-panel { display: grid; grid-template-rows: 1fr 1.2fr auto; gap: 8px; min-width: 0; }
+.aim-step { display: grid; align-content: center; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; animation: aim-step 9s ease-in-out infinite; animation-delay: calc(var(--n) * 3s); }
+.aim-step small { font-size: 12px; font-weight: 700; color: var(--mute); }
+.aim-wave { display: flex; align-items: center; gap: 2px; height: 36px; }
+.aim-wave i { flex: 1; height: var(--h); border-radius: 9px; background: var(--grad); animation: aim-beat 0.7s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.13s); }
+.aim-times { position: relative; display: block; min-height: 92px; }
+.aim-times > .aim-line { position: absolute; inset: 0; display: grid; align-content: center; gap: 4px; }
+.aim-times > .aim-line > span { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--mute) 12%, transparent); font-size: 13px; font-weight: 700; overflow: hidden; white-space: nowrap; animation: aim-chip 9s ease-out infinite both; animation-delay: calc(var(--n) * 3s + var(--i) * 0.45s); }
+.aim-times em { font-style: normal; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--acc); }
+.aim-out { display: flex; flex-wrap: wrap; gap: 8px; }
+.aim-out b { padding: 5px 14px; border-radius: 99px; background: var(--grad); color: #1b0f0c; font-size: 12px; animation: aim-pulse 1.5s ease-in-out infinite; }
+
+.tl-page .aim-looks h2 { text-align: left; }
+.aim-looks ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; padding: 0; list-style: none; }
+.aim-looks li { display: grid; gap: 8px; justify-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); font-size: 13px; color: var(--mute); }
+.aim-sample { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 4px; width: 100%; min-height: 84px; padding: 8px; box-sizing: border-box; border-radius: 12px; background: linear-gradient(150deg, #2a2350, #15161f); color: #fff; font-size: clamp(15px, 4.4vw, 22px); font-weight: 800; text-align: center; }
+.aim-sample b { padding: 0 4px; border-radius: 6px; animation: aim-hop 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.35s + var(--n) * 0.2s); }
+.aim-sample.aim-box b { animation-name: aim-hop, aim-tint; animation-duration: 2.4s, 2.4s; animation-delay: calc(var(--i) * 0.35s), calc(var(--i) * 0.35s); animation-iteration-count: infinite, infinite; }
+.aim-sample.aim-clean b { font-weight: 600; }
+
+@keyframes aim-line { 0% { opacity: 0; } 1%, 32% { opacity: 1; } 33.33%, 100% { opacity: 0; } }
+@keyframes aim-word { 0% { opacity: 0; transform: translateY(8px) scale(0.85); } 3%, 100% { opacity: 1; transform: none; } }
+@keyframes aim-box { 0%, 4.5% { background: #ff5c35; } 5.5%, 100% { background: transparent; } }
+@keyframes aim-chip { 0% { opacity: 0; transform: translateX(14px); } 3%, 100% { opacity: 1; transform: none; } }
+@keyframes aim-step { 0%, 33% { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, transparent); } 40%, 95% { border-color: var(--line); background: transparent; } }
+@keyframes aim-scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(460%); } }
+@keyframes aim-pulse { 50% { transform: scale(1.08); } }
+@keyframes aim-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes aim-beat { to { transform: scaleY(0.4); } }
+@keyframes aim-hop { 15% { transform: translateY(-5px) scale(1.08); } 30% { transform: none; } }
+@keyframes aim-tint { 0%, 30% { background: #ff5c35; } 31%, 100% { background: transparent; } }

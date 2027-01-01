@@ -12,7 +12,7 @@ const content = {
   steps: ['Upload your video.', 'In the editor, choose a quality. 192 kbps suits most voice and music.', 'Press Create MP3, listen, then download.'],
   about: [["Which quality should I pick?", "128 kbps makes the smallest file and is usually enough for speech. 192 kbps is a good default. 320 kbps makes a larger file; it cannot add detail that the source video does not have."], ["Keeping the original audio", "Choose “Original” to copy the sound exactly as it was recorded. You may get an M4A or OGG file, depending on what is inside the video."]],
   faqs: [["Is it free?", "Yes. There is no sign-up and no paid plan for this tool."], ["Is my video uploaded?", "No. The conversion happens on your device. Your browser downloads the conversion engine from a public CDN the first time."], ["Does it change the sound?", "No noise reduction, volume change or effect is applied. MP3 encoding is lossy, so use the original-audio option if you need an exact copy."]],
-  related: [["/video-noise-remover", "Video noise remover"], ["/video-to-text", "Video to text"], ["/", "AI caption generator"]],
+  related: [["/video-noise-remover", "Video noise remover"], ["/video-to-text", "Video to text"], ["/ai-caption-generator", "AI caption generator"]],
 };
 
 export default function Page() {

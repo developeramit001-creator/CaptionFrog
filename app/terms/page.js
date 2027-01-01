@@ -1,6 +1,9 @@
 import PublicHeader from '../../components/PublicHeader';
 import PublicFooter from '../../components/PublicFooter';
-export const metadata = { title: 'Terms & Conditions', description: 'Terms for using CaptionFrog video, audio and caption tools.', alternates: { canonical: '/terms' } };
+const title = 'Terms & Conditions';
+const description = 'Terms for using CaptionFrog video, audio and caption tools.';
+const images = [{ url: '/captionfrog-social.png', width: 1200, height: 630, alt: 'CaptionFrog' }];
+export const metadata = { title, description, alternates: { canonical: '/terms' }, openGraph: { title: `${title} | CaptionFrog`, description, url: '/terms', siteName: 'CaptionFrog', type: 'website', images }, twitter: { card: 'summary_large_image', title, description, images: ['/captionfrog-social.png'] } };
 export default function Page() {
     return <><PublicHeader /><main className="cf-legal"><h1>Terms &amp; Conditions</h1>
         <p>These terms describe the conditions for using CaptionFrog and its online tools.</p>

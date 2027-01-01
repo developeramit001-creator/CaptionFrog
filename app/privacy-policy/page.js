@@ -1,6 +1,9 @@
 import PublicHeader from '../../components/PublicHeader';
 import PublicFooter from '../../components/PublicFooter';
-export const metadata = { title: 'Privacy Policy', description: 'How CaptionFrog handles local media, transcription, translation, feedback and analytics.', alternates: { canonical: '/privacy-policy' } };
+const title = 'Privacy Policy';
+const description = 'How CaptionFrog handles local media, transcription, translation, feedback and analytics.';
+const images = [{ url: '/captionfrog-social.png', width: 1200, height: 630, alt: 'CaptionFrog' }];
+export const metadata = { title, description, alternates: { canonical: '/privacy-policy' }, openGraph: { title: `${title} | CaptionFrog`, description, url: '/privacy-policy', siteName: 'CaptionFrog', type: 'website', images }, twitter: { card: 'summary_large_image', title, description, images: ['/captionfrog-social.png'] } };
 export default function Page() {
     return <><PublicHeader /><main className="cf-legal"><h1>Privacy Policy</h1>
         <p>CaptionFrog provides browser-based video and audio tools. This notice describes how the tools handle information.</p>

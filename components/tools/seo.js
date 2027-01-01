@@ -1,5 +1,9 @@
 // Extra copy for each tool page. Keep every claim in step with what the tool really does.
 export const SEO = {
+  '/ai-caption-generator': {
+    uses: [['Instagram Reels', 'Bold word-by-word captions that people can follow with the sound off.'], ['YouTube Shorts and videos', 'Burn captions into the video or upload the SRT file.'], ['Teaching and talking-head clips', 'Make spoken points easier to follow and highlight key words.']],
+    faqs: [['How do I add Hinglish captions to a Reel?', 'Upload the video, choose Hinglish, generate captions, fix any spelling and export the MP4.']],
+  },
   '/video-to-text': {
     uses: [['YouTube descriptions', 'Turn your spoken script into a description, chapters or a blog draft.'], ['Subtitle files', 'Download SRT or VTT and add it to YouTube or your video editor.'], ['Repurposing', 'Pull quotes and post captions from a Reel or podcast clip.']],
     faqs: [['Can I make Hinglish subtitles from a Hindi video?', 'Yes. Choose Hinglish when generating captions to get Hindi speech written in Roman letters, then review the spelling.'], ['What is the difference between TXT and SRT?', 'TXT is plain text. SRT and VTT also carry timings, so a video player can show each line at the right moment.']],

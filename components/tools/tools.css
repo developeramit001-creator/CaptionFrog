@@ -860,7 +860,6 @@ ul.cft-hub {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nw *,
   .tl-hero > *,
   .tl-grid li,
   .tl-steps li,

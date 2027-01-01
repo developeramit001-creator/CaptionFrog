@@ -12,7 +12,7 @@ const content = {
   steps: ['Upload your video.', 'In the editor, pick a frame size and what fills the empty space.', 'Create the video, then download it.'],
   about: [['Quality', 'The video is re-encoded to H.264 MP4. The short side follows your source, between 480 and 1080 pixels.']],
   faqs: [['Is my video uploaded?', 'No. It is processed on your device.'], ['Can I add captions afterwards?', 'Yes. Press Open in caption editor after the new video is ready.']],
-  related: [['/video-noise-remover', 'Video noise remover'], ['/video-to-mp3', 'Video to MP3'], ['/', 'AI caption generator']],
+  related: [['/video-noise-remover', 'Video noise remover'], ['/video-to-mp3', 'Video to MP3'], ['/ai-caption-generator', 'AI caption generator']],
 };
 
 export default function Page() {

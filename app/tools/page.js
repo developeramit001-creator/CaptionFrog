@@ -14,7 +14,7 @@ const FAQS = [
   ['Are my files uploaded?', 'Noise removal, MP3 and resizing run in your browser. Caption generation sends the audio to our transcription provider.'],
 ];
 
-const schema = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: TOOLS.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name, url: 'https://www.captionfrog.com' + (t.href === '/' ? '' : t.href) })) };
+const schema = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: TOOLS.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name, url: 'https://www.captionfrog.com' + t.href })) };
 
 export default function ToolsPage() {
   return <>

@@ -14,7 +14,7 @@ const content = {
   steps: ['Upload your video.', 'In the editor, generate the captions.', 'Open Text, pick a language and download TXT, SRT, VTT or ASS.'],
   about: [["Accuracy", "Speech recognition makes mistakes, especially with noise, strong accents, fast speech or mixed languages. Always read the transcript before publishing it."], ["Already made captions?", "If you generated captions for the same file in the CaptionFrog editor on this device, you can turn them into a transcript instantly."]],
   faqs: [["Which files can I download?", "TXT, plus SRT and VTT when timestamps are available."], ["Is my file uploaded?", "Caption generation in the editor uses an external transcription provider."], ["Can I edit the text?", "Yes. Every line can be edited before you copy or download it."]],
-  related: [["/video-to-mp3", "Video to MP3"], ["/audio-noise-remover", "Audio noise remover"], ["/", "AI caption generator"]],
+  related: [["/video-to-mp3", "Video to MP3"], ["/audio-noise-remover", "Audio noise remover"], ["/ai-caption-generator", "AI caption generator"]],
 };
 
 export default function Page() {
