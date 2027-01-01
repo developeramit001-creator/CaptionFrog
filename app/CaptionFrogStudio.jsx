@@ -426,6 +426,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const [pos, setPos] = useState({ x: 50, y: 72 });
   const [scale, setScale] = useState(100);
   const [frameId, setFrameId] = useState('orig');
+  const [rotate, setRotate] = useState(0); // video rotation, clockwise: 0, 90, 180 or 270
   const [fit, setFit] = useState('blur');
   const [quality, setQuality] = useState('original');
   const [exportOpen, setExportOpen] = useState(false);
@@ -435,7 +436,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const exportJob = useRef(null);
   const [exportCancelling, setExportCancelling] = useState(false);
   const cancelExport = async () => { const job = exportJob.current; if (!job || job.signal.aborted) return; if (!(await ask('Cancel the export? The video rendering progress will be lost.', 'Cancel export'))) return; if (exportJob.current !== job || job.signal.aborted) return; setExportCancelling(true); setBusy('Cancelling export…'); job.abort(); };
-  const exportSignature = useMemo(() => JSON.stringify([caps, st, pos, scale, frameId, fit, quality, captionLang]), [caps, st, pos, scale, frameId, fit, quality, captionLang]);
+  const exportSignature = useMemo(() => JSON.stringify([caps, st, pos, scale, frameId, fit, quality, captionLang, ...(rotate ? [rotate] : [])]), [caps, st, pos, scale, frameId, fit, quality, captionLang, rotate]);
 
   const [busy, setBusy] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -639,7 +640,16 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const vref = useRef(null), bgRef = useRef(null), box = useRef(null);
   const frame = FRAMES.find((f) => f.id === frameId);
   const framed = !!frame.w;
-  const ratio = framed ? frame.w / frame.h : dims.w / dims.h;
+  // Size of the picture after rotation: a quarter turn swaps width and height.
+  const turned = rotate % 180 !== 0;
+  const vdims = turned ? { w: dims.h, h: dims.w } : dims;
+  const ratio = framed ? frame.w / frame.h : vdims.w / vdims.h;
+  const spin = extra => {
+    if (!rotate) return undefined;
+    const box = turned ? { width: `${100 / ratio}%`, height: `${100 * ratio}%`, left: '50%', top: '50%', right: 'auto', bottom: 'auto', maxWidth: 'none', maxHeight: 'none' } : {};
+    return { ...box, transform: `${turned ? 'translate(-50%, -50%) ' : ''}rotate(${rotate}deg)${extra}` };
+  };
+  const rotateVideo = () => setRotate(r => (r + 90) % 360);
 
   useEffect(() => {
     let id;
@@ -681,7 +691,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const memoryCache = useRef({});
   const [origin, setOrigin] = useState(null); // {id, name} of the project this cleaned video was made from
   const toolCancel = useRef(null);
-  const snapshot = useMemo(() => ({ id: projectId, name: file?.name, size: file?.size, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, reviewWarnings, dur, dims, origin }), [projectId, file, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, reviewWarnings, dur, dims, origin]);
+  const snapshot = useMemo(() => ({ id: projectId, name: file?.name, size: file?.size, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, rotate, reviewWarnings, dur, dims, origin }), [projectId, file, hist, lang, captionLang, st, pos, scale, frameId, fit, quality, rotate, reviewWarnings, dur, dims, origin]);
   const refreshProjects = () => saveQueue.current.catch(() => { }).then(() => listProjects()).then(setProjects).catch(() => setStorageNote('Local project storage is unavailable.'));
   useEffect(() => { refreshProjects(); }, []);
   const persist = (data) => {
@@ -773,7 +783,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
     const style = picked || previous?.st || STYLES[0];
     try { if (id && mediaSaved.current) window.localStorage.setItem(ACTIVE_KEY, id); else window.localStorage.removeItem(ACTIVE_KEY); } catch { /* storage blocked */ }
     setHist({ ...old, style, pastStyles: old.pastStyles?.length === old.past.length ? old.pastStyles : old.past.map(() => style), futureStyles: old.futureStyles?.length === old.future.length ? old.futureStyles : old.future.map(() => style) });
-    setPos(previous?.pos || { x: 50, y: 72 }); setScale(previous?.scale || 100); setFrameId(previous?.frameId || 'orig'); setFit(previous?.fit || 'blur'); setQuality(previous?.quality || 'original');
+    setPos(previous?.pos || { x: 50, y: 72 }); setScale(previous?.scale || 100); setFrameId(previous?.frameId || 'orig'); setFit(previous?.fit || 'blur'); setQuality(previous?.quality || 'original'); setRotate(previous?.rotate || 0);
     setDur(previous?.dur || 0); setDims(previous?.dims || { w: 9, h: 16 }); setReviewWarnings(previous?.reviewWarnings || []); setErr(''); setNote(''); setT(0); setProg(0); setPanel(previous?.hist?.cur?.length ? 'caps' : 'gen'); setPlaying(false); setSel(-1); showEditor();
     if (choice && !fresh) notifySuccess('This video was already saved, so your saved style was kept.');
   };
@@ -797,9 +807,11 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const homePickProps = choice => ({ role: 'button', tabIndex: 0, 'aria-label': `Use ${choice.label}`, onClick: () => { if (choice.kind === 'font') setHomeManualFont(true); if (choice.kind === 'style') setHomeManualCategory(true); chooseHome(choice); }, onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (choice.kind === 'font') setHomeManualFont(true); if (choice.kind === 'style') setHomeManualCategory(true); chooseHome(choice); } } });
   const selectVideo = (f, choice) => pick(f, choice);
   // "Open in caption editor" on a tool page lands here with the same file.
+  const handoffStarted = useRef(false);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
-    if (query.get('open') !== 'captions') return;
+    if (query.get('open') !== 'captions' || handoffStarted.current) return;
+    handoffStarted.current = true;
     const tool = query.get('tool');
     setRestoring(true);
     (async () => {
@@ -1031,7 +1043,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       const [exportCaps, exportStyle, exportPos, exportScale] = snapshot;
       const v = vref.current;
       if (!v?.videoWidth) throw new Error('Video is not ready.');
-      const { W, H } = outSize(frame, quality, v.videoWidth, v.videoHeight);
+      const { W, H } = outSize(frame, quality, turned ? v.videoHeight : v.videoWidth, turned ? v.videoWidth : v.videoHeight);
       const dev = captionLang === 'hi' || exportCaps.some(c => c.words.some(w => /[\u0900-\u097f]/.test(w.t)));
       const fname = dev && !FONTS[exportStyle.font].dev ? 'Hind' : exportStyle.font;
       const exportFonts = [...new Set([...wordFonts(exportCaps, fname), ...rangeFonts(exportPos), "Hind"])]; await ensureFonts(exportFonts);
@@ -1039,7 +1051,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       const ass = buildASS(exportCaps, exportStyle, { ...exportPos, scale: exportScale }, W, H, dev, makeMeasure());
       if (DEBUG) console.log('[CaptionForge] ASS', ass);
       setBusy('Rendering video… keep this tab open');
-      const blob = await exportVideo({ file, ass, fonts: exportFonts, frame: { W, H, fit, active: framed }, signal: job.signal, onProgress: p => { if (!job.signal.aborted) setProg(p); }, onStage: stage => { if (!job.signal.aborted) setBusy(stage); } });
+      const blob = await exportVideo({ file, ass, fonts: exportFonts, frame: { W, H, fit, active: framed, rotate }, signal: job.signal, onProgress: p => { if (!job.signal.aborted) setProg(p); }, onStage: stage => { if (!job.signal.aborted) setBusy(stage); } });
       job.signal.throwIfAborted();
       exportJob.current = null; // rendering finished; cache/download is no longer cancellable
       const name = file.name.replace(/\.[^.]+$/, '') + `-${exportCaps.length ? 'captioned' : 'video'}-${frame.id}-${quality}.mp4`;
@@ -1224,7 +1236,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
     setSt(s);
     toast(`Style applied: ${s.name}`);
   };
-  const out = outSize(frame, quality, dims.w, dims.h);
+  const out = outSize(frame, quality, vdims.w, vdims.h);
   const [fontRevision, setFontRevision] = useState(0);
   const fontKey = JSON.stringify([...new Set([...wordFonts(caps, fname), ...rangeFonts(pos)])]);
   useEffect(() => { let alive = true; ensureFonts(JSON.parse(fontKey)).then(() => { if (alive) setFontRevision(n => n + 1); }); return () => { alive = false; }; }, [fontKey]);
@@ -1251,7 +1263,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
   const header = (
     <header className={"top" + (editorVisible ? " editor-top" : "") + (!editorVisible && uploadBar ? " has-upload" : "") + (!editorVisible ? " cf-public-top" : "")}>
       <span className="brand"><i className="logo" />CaptionFrog</span>
-      {editorVisible && <div className="nav-preview-controls"><select className="nav-frame" aria-label="Video frame" title="Video frame" value={frameId} onChange={e => setFrameId(e.target.value)}>{FRAMES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><button className="btn ghost sm" title={largePreview ? "Compact preview" : "Large preview"} aria-label={largePreview ? "Compact preview" : "Large preview"} aria-pressed={largePreview} onClick={() => setLargePreview(v => !v)}><HeaderIcon name={largePreview ? "minimize" : "expand"} /></button><button className="btn ghost sm mobile-preview-toggle" title={previewHidden ? "Show video" : "Hide video"} aria-label={previewHidden ? "Show video" : "Hide video"} aria-expanded={!previewHidden} onClick={() => setPreviewHidden(v => !v)}><HeaderIcon name={previewHidden ? "eye" : "eyeOff"} /></button></div>}
+      {editorVisible && <div className="nav-preview-controls"><select className="nav-frame" aria-label="Video frame" title="Video frame" value={frameId} onChange={e => setFrameId(e.target.value)}>{FRAMES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><button className="btn ghost sm" title="Rotate video 90°" aria-label={`Rotate video 90 degrees (now ${rotate})`} disabled={!!busy} onClick={rotateVideo}><HeaderIcon name="rotate" /></button><button className="btn ghost sm" title={largePreview ? "Compact preview" : "Large preview"} aria-label={largePreview ? "Compact preview" : "Large preview"} aria-pressed={largePreview} onClick={() => setLargePreview(v => !v)}><HeaderIcon name={largePreview ? "minimize" : "expand"} /></button><button className="btn ghost sm mobile-preview-toggle" title={previewHidden ? "Show video" : "Hide video"} aria-label={previewHidden ? "Show video" : "Hide video"} aria-expanded={!previewHidden} onClick={() => setPreviewHidden(v => !v)}><HeaderIcon name={previewHidden ? "eye" : "eyeOff"} /></button></div>}
       <div className="row tight top-actions">
         <ThemeToggle /><button className="btn ghost sm feedback-trigger" onClick={() => { openFeedback(editorVisible ? 'editor' : 'home'); }}>Feedback</button>
         {editorVisible && <>
@@ -1335,7 +1347,7 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
           <h3>{exporting ? 'Exporting video' : cachedExport ? 'Video ready' : 'Export video'}</h3>
           {!exporting && !caps.length && <p className="cft-note" style={{ borderLeft: '3px solid var(--acc)', paddingLeft: 10 }}>There are no captions yet, so this video will export without them.</p>}
           <div className="export-options">{['original', 720, 1080, 2160].map(q => {
-            const size = outSize(frame, q, dims.w, dims.h);
+            const size = outSize(frame, q, vdims.w, vdims.h);
             return <button type="button" key={q} disabled={exporting} aria-pressed={quality === q} className={'tab' + (quality === q ? ' on' : '')} onClick={() => { setQuality(q); setExportError(''); }}><strong>{q === 'original' ? 'Original' : q === 2160 ? '4K' : `${q}p`}</strong><small>{size.W} × {size.H}</small></button>;
           })}</div>
           <p className="mute">High quality MP4 · CRF 18 · original audio. Higher resolutions take longer.</p>
@@ -1522,10 +1534,12 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       <div className="frames">
         {FRAMES.map((f) => (
           <button key={f.id} className={'frm' + (frameId === f.id ? ' on' : '')} onClick={() => setFrameId(f.id)}>
-            <span className="shape" style={{ aspectRatio: f.w ? f.w / f.h : dims.w / dims.h }} /><b>{f.name}</b><small>{f.sub}</small>
+            <span className="shape" style={{ aspectRatio: f.w ? f.w / f.h : vdims.w / vdims.h }} /><b>{f.name}</b><small>{f.sub}</small>
           </button>
         ))}
       </div>
+      <div className="lbl">Rotate video</div>
+      <div className="chips">{[0, 90, 180, 270].map(deg => <button key={deg} type="button" disabled={!!busy} aria-pressed={rotate === deg} className={'tab' + (rotate === deg ? ' on' : '')} onClick={() => setRotate(deg)}>{deg ? `${deg}°` : 'Original'}</button>)}</div>
       <div className="lbl">When the video does not fill the frame</div>
       <div className="chips">{FITS.map(([v, n]) => <button key={v} disabled={!framed} className={'tab' + (fit === v && framed ? ' on' : '')} onClick={() => setFit(v)}>{n}</button>)}</div>
       <div className="lbl">Quality</div>
@@ -1547,8 +1561,8 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
             <div className="player-plane">
               {fullPreview && <div className="full-preview-top"><span>Video preview · {frame.name}</span><div className="full-preview-actions">{ratio > 1 && <button type="button" onClick={rotatePreview} aria-label={rotatePreviewOn ? "Restore upright preview" : "Rotate preview"} title={rotatePreviewOn ? "Restore upright preview" : "Rotate preview"} aria-pressed={rotatePreviewOn}><HeaderIcon name="rotate" /></button>}<button type="button" className="full-preview-close" onClick={closePreview} aria-label="Close fullscreen preview"><HeaderIcon name="close" /></button></div></div>}
               <div className="vw" ref={box} style={{ '--ratio': ratio, aspectRatio: ratio }}>
-                {framed && fit === 'blur' && <video ref={bgRef} className="vfill blur" src={url} muted playsInline aria-hidden="true" />}
-                <video ref={vref} className={'vfill ' + (framed && fit === 'fill' ? 'cover' : 'contain')} src={url} playsInline preload="metadata" onClick={previewTap}
+                {framed && fit === 'blur' && <video ref={bgRef} className="vfill blur" style={spin(' scale(1.15)')} src={url} muted playsInline aria-hidden="true" />}
+                <video ref={vref} className={'vfill ' + (framed && fit === 'fill' ? 'cover' : 'contain')} style={spin('')} src={url} playsInline preload="metadata" onClick={previewTap}
                   onLoadedMetadata={(e) => { setDur(e.currentTarget.duration); setDims({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight }); }}
                   onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); segmentEnd.current = null; setClipIndex(null); }} />
                 {seekNotice && <div key={seekNotice.id} className={"seek-feedback " + (seekNotice.action ? "seek-center" : seekNotice.side < 0 ? "seek-left" : "seek-right")} role="status"><HeaderIcon name={seekNotice.action || (seekNotice.side < 0 ? "undo" : "redo")} />{!seekNotice.action && <span>{seekNotice.side < 0 ? "−10s" : "+10s"}</span>}</div>}
@@ -1634,17 +1648,17 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
             ))}
           </div>
 
-            <div className="pbody" style={panel === 'gen' ? undefined : { display: 'none' }}>
-              <div className="project-status" role="status">{storageNote || (saving ? "Saving project…" : projectId ? "Local project · auto-save enabled" : "Session only · not saved")}</div><div className="lbl">Caption language</div>
-              <select value={lang} disabled={!!busy} onChange={(e) => setLang(e.target.value)}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
-              <div className="lbl">Engine</div>
-              <div className="chip">Deepgram · Gemini for Hinglish · Azure for translation</div>
-              <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Apply caption language' : 'Generate captions'}</button>
-              {caps.length > 0 && <p className="mute">Locked captions retain their text and timing (including their original language). Unlocked captions may be replaced. Saved transcription is reused.</p>}
-              {file && <EditorTools key={projectId || `${file.name}-${file.size}`} compact={compactTimeline} visible={panel === 'gen' && editorVisible} request={busy ? null : toolReq} onRequestDone={() => setToolReq(null)} file={file} caps={caps} captionLang={captionLang} duration={dur} busy={!!busy} cleaned={!!origin}
-                look={{ st, pos, scale, W: out.W, H: out.H }} lock={lockTools} onProgress={setProg} registerCancel={registerToolCancel}
-                onUseVideo={useCleanVideo} onUseOriginal={useOriginalVideo} onRecaption={() => generateHere(recaption)} onGenerate={() => generateHere(generate)} frameControls={frameSec} status={busy} getOriginal={() => getLocal('media', origin.id)} />}
-            </div>
+          <div className="pbody" style={panel === 'gen' ? undefined : { display: 'none' }}>
+            <div className="project-status" role="status">{storageNote || (saving ? "Saving project…" : projectId ? "Local project · auto-save enabled" : "Session only · not saved")}</div><div className="lbl">Caption language</div>
+            <select value={lang} disabled={!!busy} onChange={(e) => setLang(e.target.value)}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+            <div className="lbl">Engine</div>
+            <div className="chip">Deepgram · Gemini for Hinglish · Azure for translation</div>
+            <button className="btn wide" disabled={!!busy} onClick={generate}>{caps.length ? 'Apply caption language' : 'Generate captions'}</button>
+            {caps.length > 0 && <p className="mute">Locked captions retain their text and timing (including their original language). Unlocked captions may be replaced. Saved transcription is reused.</p>}
+            {file && <EditorTools key={projectId || `${file.name}-${file.size}`} compact={compactTimeline} visible={panel === 'gen' && editorVisible} request={busy ? null : toolReq} onRequestDone={() => setToolReq(null)} file={file} caps={caps} captionLang={captionLang} duration={dur} busy={!!busy} cleaned={!!origin}
+              look={{ st, pos, scale, W: out.W, H: out.H }} lock={lockTools} onProgress={setProg} registerCancel={registerToolCancel}
+              onUseVideo={useCleanVideo} onUseOriginal={useOriginalVideo} onRecaption={() => generateHere(recaption)} onGenerate={() => generateHere(generate)} frameControls={frameSec} status={busy} getOriginal={() => getLocal('media', origin.id)} />}
+          </div>
 
           {!sheetPanel && panel === 'caps' && <div className="pbody">{capsSec}</div>}
           {!sheetPanel && panel === 'style' && styleSec}

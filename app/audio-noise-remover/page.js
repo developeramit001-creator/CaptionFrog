@@ -1,6 +1,6 @@
 import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
-export const metadata = toolMetadata({ path: '/audio-noise-remover', title: "Free AI Audio Noise Remover & Voice Enhancer", description: "Remove background noise from audio online, enhance speech clarity, compare before and after, and download MP3. Free browser-based voice cleanup." });
+export const metadata = toolMetadata({ path: '/audio-noise-remover', title: "Audio Noise Remover – Clean Voice Recordings Free", description: "Remove background noise from MP3, WAV, M4A and other voice recordings online. Free audio cleaner for voice-overs, podcasts and lectures." });
 
 const content = {
   path: '/audio-noise-remover',

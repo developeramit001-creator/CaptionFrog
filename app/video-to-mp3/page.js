@@ -1,6 +1,6 @@
 import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
-export const metadata = toolMetadata({ path: '/video-to-mp3', title: "Free Video to MP3 Converter Online", description: "Extract audio from MP4, MOV, WebM or MKV video in your browser. Choose 128, 192 or 320 kbps MP3, or keep the original audio stream. Free." });
+export const metadata = toolMetadata({ path: '/video-to-mp3', title: "Video to MP3 Converter – Free, Extract Audio Online", description: "Convert MP4, MOV, WebM or MKV video to MP3 free. Extract audio in your browser at 128, 192 or 320 kbps. No sign-up." });
 
 const content = {
   path: '/video-to-mp3',

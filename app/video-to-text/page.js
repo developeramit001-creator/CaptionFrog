@@ -2,12 +2,12 @@ import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
 const LOCAL = process.env.NEXT_PUBLIC_ENABLE_LOCAL_TRANSCRIPTION === 'true';
 
-export const metadata = toolMetadata({ path: '/video-to-text', title: "Video to Text Converter – Hindi & Hinglish", description: "Turn the speech in a video into editable text. Copy it or download TXT, SRT and VTT with timestamps.", index: true });
+export const metadata = toolMetadata({ path: '/video-to-text', title: "Video to Text Converter – Hindi, English & Hinglish", description: "Convert video to text online. Make an editable Hindi, English or Hinglish transcript and download TXT, SRT or VTT subtitle files.", index: true });
 
 const content = {
   path: '/video-to-text',
   name: "CaptionFrog Video to Text",
-  heading: "Free video to text converter",
+  heading: "Video to text converter for Hindi, English and Hinglish",
   intro: LOCAL ? "Get an editable, timestamped transcript of the speech in your video in Hindi, English or Hinglish." : "Turn the captions you generate in CaptionFrog into an editable transcript with timestamps.",
   tool: "text",
   videoOnly: true,

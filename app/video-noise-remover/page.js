@@ -1,6 +1,6 @@
 import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
-export const metadata = toolMetadata({ path: '/video-noise-remover', title: "Remove Background Noise from Video Online, Free", description: "Reduce fan, AC and hiss noise in a video and download it with cleaner audio. The picture is copied without re-encoding when the format allows." });
+export const metadata = toolMetadata({ path: '/video-noise-remover', title: "Remove Background Noise from Video – Free Online", description: "Reduce fan, AC, hiss and room noise in a video while keeping the picture. Compare before and after, then download. Free, in your browser." });
 
 const content = {
   path: '/video-noise-remover',

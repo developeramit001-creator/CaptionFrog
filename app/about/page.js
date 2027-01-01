@@ -1,3 +1,4 @@
+import CaptionsLink from '../../components/tools/CaptionsLink';
 
 import PublicHeader from '../../components/PublicHeader';
 import { STYLES, FONTS, STYLE_GROUPS } from '../../lib/styles';
@@ -238,9 +239,9 @@ export default function AboutPage() {
             count, from your first Reel to your next big story.
           </p>
 
-          <a className="btn" href="/">
+          <CaptionsLink className="btn">
             Create free captions →
-          </a>
+          </CaptionsLink>
         </section>
 
         {/* Dynamic Statistics */}
