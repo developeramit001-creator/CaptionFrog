@@ -838,10 +838,15 @@ export default function CaptionFrogStudio({ initialView = 'home' }) {
       // Snapshot the entire picker file while access is available. Do not open a partially readable video.
       let bytes;
       try { bytes = await f.arrayBuffer(); if (!bytes.byteLength || bytes.byteLength !== f.size) throw new Error('Incomplete video'); }
-      catch { setUploadHelp('This video could not be read completely. Download it to your device, then select it again. Your current project is unchanged.'); return; }
+      catch {
+        // A very large file may not fit in memory in one piece. If both ends can be read, open it directly.
+        bytes = null;
+        try { if (f.size <= 500 * 1048576) throw new Error('Unreadable'); await f.slice(0, 65536).arrayBuffer(); await f.slice(-65536).arrayBuffer(); }
+        catch { setUploadHelp('This video could not be read completely. Download it to your device, then select it again. Your current project is unchanged.'); return; }
+      }
       let id = null; let previous = null;
-      try { id = await fingerprint(f, bytes); } catch { setStorageNote('Duplicate check unavailable. You can still edit.'); }
-      f = new File([bytes], f.name, { type: f.type, lastModified: f.lastModified });
+      try { if (!bytes) throw new Error('Too large'); id = await fingerprint(f, bytes); } catch { setStorageNote('Duplicate check unavailable. You can still edit.'); }
+      if (bytes) f = new File([bytes], f.name, { type: f.type, lastModified: f.lastModified });
       bytes = null; mediaSaved.current = false;
       try { if (id) { previous = await getLocal('projects', id); setBusy('Saving video on this device…'); await saveRecentMedia(id, f); mediaSaved.current = true; } } catch { setStorageNote('Video could not be saved locally. Editing is still available.'); }
       await openProject(f, id, previous, choice);

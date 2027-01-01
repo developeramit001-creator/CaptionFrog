@@ -1344,12 +1344,7 @@ ul.cft-hub {
     font-size: 12px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .tv,
-  .tv * {
-    animation: none !important;
-  }
-}
+/* These small demos explain the tool, so they also play when the system has animations off. */
 .tv-video-noise {
   gap: 5px;
 }
@@ -1696,12 +1691,4 @@ ul.cft-hub {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tm * {
-    animation: none !important;
-  }
-  .tm-noisy,
-  .tm-sweep {
-    display: none;
-  }
-}
+/* These small demos explain the tool, so they also play when the system has animations off. */
