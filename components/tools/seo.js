@@ -10,7 +10,7 @@ export const SEO = {
   },
   '/video-noise-remover': {
     uses: [['Reels and Shorts', 'Reduce street or room noise behind your voice.'], ['Talking-head videos', 'Clean up fan, AC or hiss without filming again.'], ['Online classes', 'Make a recorded lesson easier to listen to.']],
-    faqs: [['Does removing noise change my video picture?', 'The noise remover works on the sound. The picture stays as it was.'], ['Can I hear the difference before downloading?', 'Yes. Switch between Before and After and listen.']],
+    faqs: [['Does removing noise change my video picture?', 'The noise remover works on the sound. The original video stream is copied when compatible with MP4; otherwise it may be re-encoded, which can affect picture quality.'], ['Can I hear the difference before downloading?', 'Yes. Switch between Before and After and listen.']],
   },
   '/video-to-mp3': {
     uses: [['Podcast from video', 'Publish the sound of a video interview as audio.'], ['Reuse a voice-over', 'Save your narration to use in another edit.'], ['Listen later', 'Keep a lecture or talk you recorded as a small audio file.']],

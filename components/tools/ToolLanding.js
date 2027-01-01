@@ -1,3 +1,4 @@
+import PublicFooter from '../PublicFooter';
 import PublicHeader from '../PublicHeader';
 import ToolStart from './ToolStart';
 import ToolGrid from './ToolGrid';
@@ -11,10 +12,11 @@ import './tools.css';
 const SITE = 'https://www.captionfrog.com';
 
 export function toolMetadata({ path, title, description, index = true }) {
+  const image = `/social/${path.slice(1)}.png`;
   return {
     title, description, alternates: { canonical: path },
-    openGraph: { title: `${title} | CaptionFrog`, description, url: path, siteName: 'CaptionFrog', type: 'website', images: [{ url: '/captionfrog-social.png', width: 1200, height: 630, alt: 'CaptionFrog' }] },
-    twitter: { card: 'summary_large_image', title, description, images: ['/captionfrog-social.png'] },
+    openGraph: { title: `${title} | CaptionFrog`, description, url: path, siteName: 'CaptionFrog', type: 'website', images: [{ url: image, width: 1200, height: 630, alt: title }] },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
     ...(index ? {} : { robots: { index: false, follow: true } }),
   };
 }
@@ -34,6 +36,7 @@ export default function ToolLanding({ path, name, heading, intro, tool, videoOnl
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
     <PublicHeader current="/tools" />
     <main className="tl-page tl-landing">
+      <nav className="cf-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/tools">Tools</a><span aria-hidden="true">/</span><span aria-current="page">{name}</span></nav>
       <nav className="tl-switch" aria-label="Choose a tool">{TOOLS.map(t => t.id === 'captions' ? <CaptionsLink key={t.id}>{t.name}</CaptionsLink> : <a key={t.id} href={t.href} aria-current={t.href === path ? 'page' : undefined}>{t.name}</a>)}</nav>
       <div className="tl-hero">
         <h1>{heading}</h1>
@@ -51,5 +54,6 @@ export default function ToolLanding({ path, name, heading, intro, tool, videoOnl
       <h2>More tools</h2>
       <ToolGrid skip={path} />
     </main>
+    <PublicFooter />
   </>;
 }

@@ -16267,23 +16267,161 @@ dialog[open],
   }
 }
 
-.cf-tlz { width: min(100%, 640px); min-width: 0; flex: none; }
-.cf-tlz-bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 2px; font-size: 11px; }
-.app .cf-tlz-bar .btn { min-height: 22px; height: 22px; padding: 0 9px; }
-.cf-tlz-scroll > .tl { max-width: none; }
-.motion-choice:disabled { opacity: .4; cursor: not-allowed; }
-.cf-tlz-scroll { overflow-x: auto; max-width: 100%; }
-.tl.zoomed { touch-action: pan-x; }
-.cf-emoji-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
-.cf-emoji-tabs > * { flex: 0 0 auto; }
-.cf-word-track button.cf-word-styled { border: 2px solid #ffb020; box-shadow: inset 0 -4px 0 #ffb020; }
-.cf-cap-modal { width: min(560px, 94vw); max-height: 85dvh; overflow: auto; }
+.cf-tlz {
+  width: min(100%, 640px);
+  min-width: 0;
+  flex: none;
+}
+.cf-tlz-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 11px;
+}
+.app .cf-tlz-bar .btn {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 9px;
+}
+.cf-tlz-scroll > .tl {
+  max-width: none;
+}
+.motion-choice:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.cf-tlz-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tl.zoomed {
+  touch-action: pan-x;
+}
+.cf-emoji-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.cf-emoji-tabs > * {
+  flex: 0 0 auto;
+}
+.cf-word-track button.cf-word-styled {
+  border: 2px solid #ffb020;
+  box-shadow: inset 0 -4px 0 #ffb020;
+}
+.cf-cap-modal {
+  width: min(560px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+}
 
-.cf-word-track.cf-word-zoom { touch-action: pan-x; flex-wrap: nowrap; overflow-x: auto; }
-.cf-word-track.cf-word-zoom button { flex: 0 0 auto; min-width: calc(64px * var(--word-zoom, 1)); max-width: none; }
-.cf-tlz-scroll { touch-action: pan-x; }
+.cf-word-track.cf-word-zoom {
+  touch-action: pan-x;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.cf-word-track.cf-word-zoom button {
+  flex: 0 0 auto;
+  min-width: calc(64px * var(--word-zoom, 1));
+  max-width: none;
+}
+.cf-tlz-scroll {
+  touch-action: pan-x;
+}
 
 /* Keep the zoom controls centered and allow native horizontal touch scrolling. */
-.cf-tlz-bar { justify-content: center; }
-.cf-tlz-scroll > .tl { touch-action: pan-x; }
-.cf-tlz-scroll .tlh, .cf-tlz-scroll .tl-move, .cf-tlz-scroll .tl-playhead-grip { touch-action: none; }
+.cf-tlz-bar {
+  justify-content: center;
+}
+.cf-tlz-scroll > .tl {
+  touch-action: pan-x;
+}
+.cf-tlz-scroll .tlh,
+.cf-tlz-scroll .tl-move,
+.cf-tlz-scroll .tl-playhead-grip {
+  touch-action: none;
+}
+
+/* Public navigation additions; editor layout is unaffected. */
+.cf-public-footer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1120px;
+  margin: 32px auto 0;
+  padding: 24px 16px;
+  border-top: 1px solid currentColor;
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 20px;
+  font-size: 14px;
+  color: inherit;
+}
+.cf-public-footer p {
+  margin: 6px 0;
+}
+.cf-public-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 10px 18px;
+}
+.cf-public-footer a,
+.cf-breadcrumb a,
+.cf-legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cf-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+.cf-legal {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 36px 20px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.cf-legal h2 {
+  margin-top: 24px;
+}
+@media (max-width: 640px) {
+  .cf-public-footer {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+/* Keep the footer identical on every page: page styles such as ".fx nav" or ".cf-home p" must not restyle it. */
+.cf-public-footer.cf-public-footer p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: inherit;
+}
+.cf-public-footer.cf-public-footer nav {
+  position: static;
+  z-index: auto;
+  margin: 0;
+  padding: 0;
+  justify-content: flex-start;
+  overflow: visible;
+  background: none;
+  backdrop-filter: none;
+}
+.cf-public-footer.cf-public-footer nav a {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

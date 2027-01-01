@@ -1,3 +1,4 @@
+import PublicFooter from '../../components/PublicFooter';
 import PublicHeader from '../../components/PublicHeader';
 import { toolMetadata } from '../../components/tools/ToolLanding';
 import ToolStart from '../../components/tools/ToolStart';
@@ -33,5 +34,6 @@ export default function ToolsPage() {
       <h2>Questions</h2>
       {FAQS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
     </main>
+    <PublicFooter />
   </>;
 }

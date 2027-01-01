@@ -1,3 +1,4 @@
+import PublicFooter from '../../components/PublicFooter';
 import CaptionsLink from '../../components/tools/CaptionsLink';
 
 import PublicHeader from '../../components/PublicHeader';
@@ -391,14 +392,7 @@ export default function AboutPage() {
 
         {/* Footer */}
 
-        <footer className="cf-about-footer">
-          <a href="/">Home</a>
-          <a href="/features">Features</a>
-
-          <span>
-            CaptionFrog · Every word matters.
-          </span>
-        </footer>
+        <PublicFooter />
       </main>
     </div>
   );

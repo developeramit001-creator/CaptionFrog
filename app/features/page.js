@@ -1,3 +1,4 @@
+import PublicFooter from '../../components/PublicFooter';
 import CaptionsLink from '../../components/tools/CaptionsLink';
 import PublicHeader from '../../components/PublicHeader';
 import SmoothAnchors from '../../components/SmoothAnchors';
@@ -55,5 +56,6 @@ export default function FeaturesPage() {
       <section className="fx-hero" id="audio-tools"><h2>Free audio tools</h2><p>Also in your browser: <a href="/video-to-mp3">video to MP3</a>, <a href="/video-noise-remover">video noise remover</a> and <a href="/audio-noise-remover">audio noise remover</a>. <a href="/tools">See all tools</a>.</p></section>
       <section className="fx-hero"><h2>Ready to try it?</h2><p>Upload a video and make your first caption.</p><CaptionsLink className="btn">Upload a video →</CaptionsLink><p><a href="/about">About CaptionFrog</a></p></section>
     </main>
+    <PublicFooter />
   </div>);
 }

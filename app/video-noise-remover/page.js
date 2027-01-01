@@ -1,12 +1,12 @@
 import ToolLanding, { toolMetadata } from '../../components/tools/ToolLanding';
 
-export const metadata = toolMetadata({ path: '/video-noise-remover', title: "Remove Background Noise from Video – Free Online", description: "Reduce fan, AC, hiss and room noise in a video while keeping the picture. Compare before and after, then download. Free, in your browser." });
+export const metadata = toolMetadata({ path: '/video-noise-remover', title: "Remove Background Noise from Video – Free Online", description: "Reduce fan, AC, hiss and room noise in your video. Compare before and after, then download. Free, in your browser." });
 
 const content = {
   path: '/video-noise-remover',
   name: "CaptionFrog Video Noise Remover",
   heading: "Remove background noise from video",
-  intro: "Make the voice in your video easier to hear and download the same video with the cleaner sound. Processing runs in your browser, so your file is not uploaded to our servers.",
+  intro: "Make the voice in your video easier to hear and download your video with cleaner sound. Processing runs in your browser, so your file is not uploaded to our servers.",
   tool: "denoise",
   videoOnly: true,
   steps: ['Upload your video.', 'In the editor, choose a strength and press Remove noise.', 'Compare Before and After.', 'Use the clean audio in your project, or download the video.'],

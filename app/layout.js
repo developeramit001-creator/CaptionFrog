@@ -1,6 +1,6 @@
 import './globals.css';
 import './cf-updates.css';
-import { GOOGLE_CSS } from '../lib/styles';
+const UI_FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap';
 
 import Script from 'next/script';
 import SliderGuard from '../components/SliderGuard';
@@ -26,7 +26,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: "(function(){try{var t=localStorage.getItem('cf-theme');document.documentElement.dataset.theme=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch(e){document.documentElement.dataset.theme='dark'}})();" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href={GOOGLE_CSS} rel="stylesheet" />
+        <link href={UI_FONTS} rel="stylesheet" />
       </head>
       <body>{children}<SliderGuard />{gaId && /^G-[A-Z0-9]+$/.test(gaId) && <>
         <Script id="ga-init" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});gtag('js',new Date());gtag('config',${JSON.stringify(gaId)});`}</Script>

@@ -1,3 +1,4 @@
+import CaptionFonts from '../components/CaptionFonts';
 import CaptionFrogStudio from './CaptionFrogStudio';
 const title = 'CaptionFrog – Free AI Video Caption & Subtitle Generator';
 const description = 'CaptionFrog (Caption Frog) is a free AI video caption and subtitle generator. Create animated captions in Hindi, English and Hinglish. Export MP4 or SRT.';
@@ -10,6 +11,6 @@ const schema = {
   ]
 };
 export default function Page() {
-  return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} /><CaptionFrogStudio /></>;
+  return <><CaptionFonts /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} /><CaptionFrogStudio /></>;
 }
 // test

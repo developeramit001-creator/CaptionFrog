@@ -3,7 +3,7 @@ const bars = (n, cls = '') => <span className={'tm-bars ' + cls}>{Array.from({ l
 const video = extra => <span className="tm-video"><em /><b />{extra}</span>;
 
 const SCENES = {
-  'video-noise': ['Noisy sound goes in, the voice comes out cleaner, the picture stays the same', <>
+  'video-noise': ['Noisy sound goes in, the voice comes out cleaner, the picture is preserved when the video stream can be copied', <>
     {video()}
     <span className="tm-clean">{bars(22, 'tm-noisy')}{bars(22, 'tm-voice')}<span className="tm-sweep" /></span>
   </>],
